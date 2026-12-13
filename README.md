@@ -24,6 +24,26 @@ The local Node API and Vite frontend start together. Use the URL printed by
 Vite. The API key stays in `.env` and is read only by the server; do not put it
 in frontend code or commit it.
 
+## Run with Docker Compose
+
+Install Docker Desktop and make sure `.env` contains a newly issued
+`GEMINI_API_KEY`. From the repository root, start the complete app with:
+
+```sh
+docker compose up --build
+```
+
+Open `http://localhost:8080`. Compose builds the frontend and starts it with
+the Gemini API; only the web service is published, while the API stays on the
+internal Docker network. Stop the app with `Ctrl+C` or run `docker compose
+down`.
+
+For a public deployment, set `APP_ORIGIN` in `.env` to the exact public origin,
+such as `https://your-domain.example`. Set `APP_PORT` to the host port used by
+your reverse proxy if it is not `8080`. Terminate HTTPS at your hosting
+platform or reverse proxy. Keep `.env` private; the key is passed to the API
+container at runtime and is not included in the Docker image.
+
 ## Available checks
 
 ```sh
@@ -50,7 +70,9 @@ Project requests and edited documents remain in active browser session memory.
 
 Submitting a prompt sends its text, including text extracted from PDF or DOCX
 files, to Google's Gemini API through the local Node server; API use may incur
-charges. The form does not include earlier chat history. Links are saved as
-references and their contents are not fetched. The service worker does not
-cache project requests or analysis responses. Appearance and preferences may
-use sessionStorage; project drafts remain in React state.
+charges. If you submit answers to the report's suggested questions, the
+original prompt, questions, and answers are sent for a second analysis. The
+form does not include earlier chat history. Links are saved as references and
+their contents are not fetched. The service worker does not cache project
+requests or analysis responses. Appearance and preferences may use
+sessionStorage; project drafts remain in React state.

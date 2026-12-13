@@ -8,7 +8,9 @@ import {
 const port = 3001;
 const maxBodyBytes = 200_000;
 const maxPromptLength = 50_000;
-const allowedOrigin = "http://127.0.0.1:5173";
+const allowedOrigin =
+  process.env.ALLOWED_ORIGIN ?? "http://127.0.0.1:5173";
+const host = process.env.HOST ?? "127.0.0.1";
 
 class RequestError extends Error {
   constructor(message, statusCode) {
@@ -45,6 +47,11 @@ async function readJsonBody(request) {
 }
 
 const server = createServer(async (request, response) => {
+  if (request.url === "/health" && request.method === "GET") {
+    sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
   if (request.url !== "/api/analyze") {
     sendJson(response, 404, { error: "Not found." });
     return;
@@ -105,6 +112,6 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
-server.listen(port, "127.0.0.1", () => {
-  console.info(`Local Gemini analysis API listening on 127.0.0.1:${port}`);
+server.listen(port, host, () => {
+  console.info(`Local Gemini analysis API listening on ${host}:${port}`);
 });

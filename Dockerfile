@@ -1,0 +1,27 @@
+FROM node:24-alpine AS frontend-build
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+FROM node:24-alpine AS api
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+
+COPY server ./server
+
+EXPOSE 3001
+CMD ["node", "server/index.mjs"]
+
+FROM nginx:alpine AS web
+
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=frontend-build /app/dist /usr/share/nginx/html
+
+EXPOSE 80
