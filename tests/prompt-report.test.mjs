@@ -6,65 +6,168 @@ import {
   isPromptAnalysis,
 } from "../src/utils/promptReport.ts";
 
-test("category highlights use exact 1-based occurrences from the request", () => {
+const originalRequest = "Build a booking website. Ship by June, ideally ASAP.";
+const clarificationAnswers = [
+  {
+    answer_id: "answer-1",
+    question_id: "delivery-year",
+    question: "Which year should the June launch date use?",
+    text: "Launch on June 15.",
+  },
+];
+const analysis = {
+  original_request: originalRequest,
+  goal: "Prepare a verifiable brief for a booking website.",
+  readiness: "needs_answers",
+  counts: { confirmed: 1, unclear: 1, missing: 1 },
+  confirmed: [
+    {
+      id: "booking-site",
+      title: "Build a booking website",
+      detail: "The requested deliverable is a booking website.",
+      evidence: [
+        {
+          source: "request",
+          quote: "Build a booking website.",
+          occurrence: 1,
+        },
+      ],
+    },
+  ],
+  unclear: [
+    {
+      id: "delivery-timing",
+      title: "Delivery timing",
+      detail: "June lacks a year, and ASAP has no measurable target.",
+      evidence: [
+        { source: "request", quote: "ASAP", occurrence: 1 },
+        {
+          source: "answer",
+          answer_id: "answer-1",
+          quote: "June 15.",
+          occurrence: 1,
+        },
+      ],
+      question_ids: ["delivery-year"],
+    },
+  ],
+  missing: [
+    {
+      id: "project-budget",
+      title: "Project budget",
+      detail: "A budget is needed to verify the proposed project scope.",
+      evidence: [],
+      question_ids: ["budget-needed"],
+    },
+  ],
+  questions: [
+    {
+      id: "delivery-year",
+      finding_ids: ["delivery-timing"],
+      question: "Which year should the June launch date use?",
+      required: true,
+      priority: "high",
+      options: [],
+      condition: null,
+    },
+    {
+      id: "budget-needed",
+      finding_ids: ["project-budget"],
+      question: "What budget should be used for planning?",
+      required: false,
+      priority: "medium",
+      options: ["Provide a range"],
+      condition: null,
+    },
+  ],
+  brief: [
+    {
+      label: "Delivery timing",
+      value: "June 15; year is To be confirmed.",
+      finding_ids: ["delivery-timing"],
+      question_ids: ["delivery-year"],
+    },
+  ],
+  deliverables: [
+    {
+      title: "Booking website",
+      detail: "A website that supports booking.",
+      status: "Confirmed",
+      finding_ids: ["booking-site"],
+      acceptance_criteria: [
+        {
+          check: "A user can complete a booking.",
+          status: "Confirmed",
+          finding_ids: ["booking-site"],
+          question_ids: [],
+        },
+      ],
+    },
+  ],
+  developer_defaults: [
+    {
+      decision: "Implementation details",
+      default: "The developer chooses appropriate tools.",
+    },
+  ],
+};
+
+test("category highlights use exact 1-based occurrences from source text", () => {
   const text = "Build a booking website. Build a booking website. ASAP.";
   const highlights = [
     {
       text: "Build a booking website.",
       occurrence: 1,
       category: "confirmed",
-      card_id: "deliverable",
     },
     {
       text: "Build a booking website.",
       occurrence: 2,
       category: "confirmed",
-      card_id: "deliverable",
     },
-    {
-      text: "ASAP",
-      occurrence: 1,
-      category: "unclear",
-      card_id: "deadline",
-    },
+    { text: "ASAP", occurrence: 1, category: "unclear" },
   ];
 
-  assert.deepEqual(findHighlightRanges(text, highlights, "confirmed"), [
+  assert.deepEqual(findHighlightRanges(text, highlights), [
     { start: 0, end: 24, category: "confirmed" },
     { start: 25, end: 49, category: "confirmed" },
-  ]);
-  assert.deepEqual(findHighlightRanges(text, highlights, "unclear"), [
     { start: 50, end: 54, category: "unclear" },
   ]);
 });
 
 test("overlapping evidence phrases merge into one visual highlight", () => {
   const highlights = [
-    {
-      text: "Ship by June",
-      occurrence: 1,
-      category: "confirmed",
-      card_id: "delivery",
-    },
-    {
-      text: "by June",
-      occurrence: 1,
-      category: "confirmed",
-      card_id: "delivery",
-    },
+    { text: "Ship by June", occurrence: 1, category: "confirmed" },
+    { text: "by June", occurrence: 1, category: "unclear" },
   ];
 
   assert.deepEqual(
-    findHighlightRanges("Ship by June.", highlights, "confirmed"),
+    findHighlightRanges("Ship by June.", highlights),
     [{ start: 0, end: 12, category: "confirmed" }],
   );
 });
 
-test("missing category has no source highlights and explains absent input", () => {
-  assert.deepEqual(findHighlightRanges("Build a website.", [], "confirmed"), []);
-  const analysis = createEmptyPromptAnalysis("");
-  assert.equal(analysis.readiness, "needs_clarification");
-  assert.equal(analysis.counts.missing, 1);
-  assert.deepEqual(analysis.highlights, []);
-  assert.ok(isPromptAnalysis(analysis));
+test("report validation checks counts, IDs, and exact answer evidence", () => {
+  assert.equal(isPromptAnalysis(analysis, clarificationAnswers), true);
+  assert.equal(isPromptAnalysis(analysis), false);
+
+  const invalidReference = structuredClone(analysis);
+  invalidReference.brief[0].question_ids = ["unknown-question"];
+  assert.equal(isPromptAnalysis(invalidReference, clarificationAnswers), false);
+
+  const invalidEvidence = structuredClone(analysis);
+  invalidEvidence.unclear[0].evidence[1].quote = "June 31.";
+  assert.equal(isPromptAnalysis(invalidEvidence, clarificationAnswers), false);
+
+  const invalidCounts = structuredClone(analysis);
+  invalidCounts.counts.confirmed = 2;
+  assert.equal(isPromptAnalysis(invalidCounts, clarificationAnswers), false);
+});
+
+test("empty prompt report has a linked required question and is valid", () => {
+  const empty = createEmptyPromptAnalysis("");
+  assert.equal(empty.readiness, "needs_answers");
+  assert.equal(empty.counts.missing, 1);
+  assert.equal(empty.questions[0].required, true);
+  assert.equal(isPromptAnalysis(empty), true);
 });

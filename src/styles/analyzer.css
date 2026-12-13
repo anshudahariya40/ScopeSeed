@@ -35,7 +35,7 @@
 .analyzer-heading h1 {
   margin-top: 7px;
   font-family: var(--font-editorial);
-  font-size: clamp(2.45rem, 5vw, 4.6rem);
+  font-size: var(--font-page);
   line-height: 1;
 }
 .analyzer-heading > p {
@@ -134,6 +134,7 @@
   gap: 6px;
 }
 .composer-actions button,
+.composer-upload-button,
 .analyze-retry {
   min-height: 44px;
   display: inline-flex;
@@ -147,6 +148,46 @@
   padding: 8px 10px;
   font-size: 0.76rem;
   font-weight: 800;
+}
+.analyzer-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.composer-upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--body);
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.composer-upload-button:hover {
+  background: var(--secondary);
+  color: var(--text);
+}
+.analyzer-file-input:focus-visible + .composer-upload-button {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.analyzer-file-input:disabled + .composer-upload-button {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.request-file-name {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
 }
 .composer-actions button:hover,
 .analyze-retry:hover {
@@ -279,6 +320,11 @@
 .analyze-button:hover {
   transform: translateY(-1px);
   box-shadow: var(--shadow);
+}
+.analyze-button:disabled,
+.analyze-retry:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 .analyzer-context {
   display: grid;

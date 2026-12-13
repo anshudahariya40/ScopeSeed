@@ -29,7 +29,7 @@
   max-width: 760px;
   margin-top: 7px;
   font-family: var(--font-editorial);
-  font-size: clamp(2.35rem, 4.8vw, 4.35rem);
+  font-size: var(--font-page);
   line-height: 1;
 }
 .questions-heading p {

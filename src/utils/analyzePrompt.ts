@@ -1,10 +1,17 @@
-import { isPromptAnalysis, type PromptAnalysis } from "./promptReport";
+import {
+  isPromptAnalysis,
+  type ClarificationAnswer,
+  type PromptAnalysis,
+} from "./promptReport.ts";
 
-export async function analyzePrompt(text: string): Promise<PromptAnalysis> {
+export async function analyzePrompt(
+  text: string,
+  clarificationAnswers: ClarificationAnswer[] = [],
+): Promise<PromptAnalysis> {
   const response = await fetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, clarificationAnswers }),
   });
 
   let payload: unknown;
@@ -29,7 +36,7 @@ export async function analyzePrompt(text: string): Promise<PromptAnalysis> {
     typeof payload !== "object" ||
     payload === null ||
     !("analysis" in payload) ||
-    !isPromptAnalysis(payload.analysis)
+    !isPromptAnalysis(payload.analysis, clarificationAnswers)
   ) {
     throw new Error("Gemini returned an invalid report. Please try again.");
   }

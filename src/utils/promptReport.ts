@@ -1,6 +1,27 @@
+export type Readiness = "needs_answers" | "ready_with_defaults" | "ready";
+export type FindingCategory = "confirmed" | "unclear" | "missing";
+export type Priority = "high" | "medium" | "low";
+export type ItemStatus = "Confirmed" | "To be confirmed";
+
+export type ClarificationAnswer = {
+  answer_id: string;
+  question_id: string;
+  question: string;
+  text: string;
+};
+
 export type Evidence =
-  | { source: "request"; quote: string }
-  | { source: "context"; detail: string };
+  | {
+      source: "request";
+      quote: string;
+      occurrence: number;
+    }
+  | {
+      source: "answer";
+      answer_id: string;
+      quote: string;
+      occurrence: number;
+    };
 
 export type ConfirmedFinding = {
   id: string;
@@ -9,96 +30,193 @@ export type ConfirmedFinding = {
   evidence: Evidence[];
 };
 
-export type QuestionFinding = {
+export type OpenFinding = {
   id: string;
   title: string;
-  explanation: string;
-  question: string;
-  priority: "high" | "medium" | "low";
-};
-
-export type UnclearFinding = QuestionFinding & {
+  detail: string;
   evidence: Evidence[];
+  question_ids: string[];
 };
 
-export type AnalysisHighlight = {
-  text: string;
-  occurrence: number;
-  category: "confirmed" | "unclear";
-  card_id: string;
+export type AnalysisQuestion = {
+  id: string;
+  finding_ids: string[];
+  question: string;
+  required: boolean;
+  priority: Priority;
+  options: string[];
+  condition: string | null;
+};
+
+export type BriefItem = {
+  label: string;
+  value: string;
+  finding_ids: string[];
+  question_ids: string[];
+};
+
+export type AcceptanceCriterion = {
+  check: string;
+  status: ItemStatus;
+  finding_ids: string[];
+  question_ids: string[];
+};
+
+export type Deliverable = {
+  title: string;
+  detail: string;
+  status: ItemStatus;
+  finding_ids: string[];
+  acceptance_criteria: AcceptanceCriterion[];
+};
+
+export type DeveloperDefault = {
+  decision: string;
+  default: string;
 };
 
 export type PromptAnalysis = {
   original_request: string;
-  intent_summary: string;
+  goal: string;
+  readiness: Readiness;
   counts: {
     confirmed: number;
     unclear: number;
     missing: number;
   };
   confirmed: ConfirmedFinding[];
-  unclear: UnclearFinding[];
-  missing: QuestionFinding[];
-  highlights: AnalysisHighlight[];
-  assumptions: string[];
-  readiness: "ready" | "ready_with_assumptions" | "needs_clarification";
+  unclear: OpenFinding[];
+  missing: OpenFinding[];
+  questions: AnalysisQuestion[];
+  brief: BriefItem[];
+  deliverables: Deliverable[];
+  developer_defaults: DeveloperDefault[];
+};
+
+export type AnalysisHighlight = {
+  text: string;
+  occurrence: number;
+  category: FindingCategory;
 };
 
 export type EvidenceRange = {
   start: number;
   end: number;
-  category: "confirmed" | "unclear";
+  category: FindingCategory;
 };
 
-export function isPromptAnalysis(value: unknown): value is PromptAnalysis {
+export function isPromptAnalysis(
+  value: unknown,
+  clarificationAnswers: ClarificationAnswer[] = [],
+): value is PromptAnalysis {
+  if (!isRecord(value)) return false;
+  const originalRequest = value.original_request;
+  const readiness = value.readiness;
+  const confirmed = value.confirmed;
+  const unclear = value.unclear;
+  const missing = value.missing;
+  const questions = value.questions;
+  const brief = value.brief;
+  const deliverables = value.deliverables;
+  const developerDefaults = value.developer_defaults;
+
   if (
-    !isRecord(value) ||
-    typeof value.original_request !== "string" ||
-    typeof value.intent_summary !== "string" ||
+    typeof originalRequest !== "string" ||
+    !isNonEmptyString(value.goal) ||
+    (readiness !== "needs_answers" &&
+      readiness !== "ready_with_defaults" &&
+      readiness !== "ready") ||
     !isRecord(value.counts) ||
-    !Array.isArray(value.confirmed) ||
-    !Array.isArray(value.unclear) ||
-    !Array.isArray(value.missing) ||
-    !Array.isArray(value.highlights) ||
-    !Array.isArray(value.assumptions) ||
-    typeof value.readiness !== "string" ||
-    !["ready", "ready_with_assumptions", "needs_clarification"].includes(value.readiness)
+    !Array.isArray(confirmed) ||
+    !Array.isArray(unclear) ||
+    !Array.isArray(missing) ||
+    !Array.isArray(questions) ||
+    !Array.isArray(brief) ||
+    !Array.isArray(deliverables) ||
+    !Array.isArray(developerDefaults)
   ) {
     return false;
   }
 
+  const answersById = new Map(
+    clarificationAnswers.map((answer) => [answer.answer_id, answer.text]),
+  );
   if (
-    !value.confirmed.every(isConfirmedFinding) ||
-    !value.unclear.every(isUnclearFinding) ||
-    !value.missing.every(isQuestionFinding) ||
-    !value.assumptions.every((item) => typeof item === "string")
+    !confirmed.every((finding) =>
+      isConfirmedFinding(finding, originalRequest, answersById),
+    ) ||
+    !unclear.every((finding) =>
+      isOpenFinding(finding, originalRequest, answersById, true),
+    ) ||
+    !missing.every((finding) =>
+      isOpenFinding(finding, originalRequest, answersById, false),
+    ) ||
+    !questions.every(isAnalysisQuestion) ||
+    !brief.every(isBriefItem) ||
+    !deliverables.every(isDeliverable) ||
+    !developerDefaults.every(isDeveloperDefault)
   ) {
     return false;
   }
 
   const countsMatch =
-    value.counts.confirmed === value.confirmed.length &&
-    value.counts.unclear === value.unclear.length &&
-    value.counts.missing === value.missing.length;
-  const cardCategories = new Map<string, string>();
-  for (const [category, findings] of [
-    ["confirmed", value.confirmed],
-    ["unclear", value.unclear],
-    ["missing", value.missing],
-  ] as const) {
-    for (const finding of findings) {
-      if (cardCategories.has(finding.id)) return false;
-      cardCategories.set(finding.id, category);
-    }
+    value.counts.confirmed === confirmed.length &&
+    value.counts.unclear === unclear.length &&
+    value.counts.missing === missing.length;
+  const findingIds = new Set<string>();
+  const questionIds = new Set<string>();
+
+  for (const finding of [
+    ...confirmed,
+    ...unclear,
+    ...missing,
+  ]) {
+    if (findingIds.has(finding.id)) return false;
+    findingIds.add(finding.id);
   }
+  for (const question of questions) {
+    if (questionIds.has(question.id)) return false;
+    questionIds.add(question.id);
+  }
+
+  const referencesExist =
+    unclear.every(
+      (finding) =>
+        finding.question_ids.length > 0 &&
+        finding.question_ids.every((id) => questionIds.has(id)),
+    ) &&
+    missing.every(
+      (finding) =>
+        finding.question_ids.length > 0 &&
+        finding.question_ids.every((id) => questionIds.has(id)),
+    ) &&
+    questions.every(
+      (question) =>
+        question.finding_ids.length > 0 &&
+        question.finding_ids.every((id) => findingIds.has(id)),
+    ) &&
+    brief.every(
+      (item) =>
+        item.finding_ids.every((id) => findingIds.has(id)) &&
+        item.question_ids.every((id) => questionIds.has(id)),
+    ) &&
+    deliverables.every(
+      (item) =>
+        item.finding_ids.every((id) => findingIds.has(id)) &&
+        item.acceptance_criteria.every(
+          (criterion) =>
+            criterion.finding_ids.every((id) => findingIds.has(id)) &&
+            criterion.question_ids.every((id) => questionIds.has(id)),
+        ),
+    );
+  const hasRequiredQuestions = questions.some(
+    (question) => question.required,
+  );
 
   return (
     countsMatch &&
-    value.highlights.every(
-      (highlight) =>
-        isAnalysisHighlight(highlight) &&
-        cardCategories.get(highlight.card_id) === highlight.category,
-    )
+    referencesExist &&
+    ((readiness === "needs_answers") === hasRequiredQuestions)
   );
 }
 
@@ -107,8 +225,8 @@ export function createEmptyPromptAnalysis(
 ): PromptAnalysis {
   return {
     original_request: originalRequest,
-    intent_summary:
-      "There is no prompt text to analyze; links are stored as references and were not fetched.",
+    goal: "A prompt is needed to prepare a project brief.",
+    readiness: "needs_answers",
     counts: { confirmed: 0, unclear: 0, missing: 1 },
     confirmed: [],
     unclear: [],
@@ -116,28 +234,43 @@ export function createEmptyPromptAnalysis(
       {
         id: "prompt-text",
         title: "Prompt text is missing",
-        explanation:
-          "The submitted links are references only, so their page contents are unavailable for analysis.",
-        question: "Can you paste the prompt text or upload a text-based PDF or DOCX?",
-        priority: "high",
+        detail:
+          "Links are stored as references only, so their page contents are unavailable for analysis.",
+        evidence: [],
+        question_ids: ["prompt-text-needed"],
       },
     ],
-    highlights: [],
-    assumptions: [],
-    readiness: "needs_clarification",
+    questions: [
+      {
+        id: "prompt-text-needed",
+        finding_ids: ["prompt-text"],
+        question: "Can you paste the prompt text or upload a text-based PDF or DOCX?",
+        required: true,
+        priority: "high",
+        options: [],
+        condition: null,
+      },
+    ],
+    brief: [
+      {
+        label: "Project scope",
+        value: "To be confirmed after prompt text is provided.",
+        finding_ids: ["prompt-text"],
+        question_ids: ["prompt-text-needed"],
+      },
+    ],
+    deliverables: [],
+    developer_defaults: [],
   };
 }
 
 export function findHighlightRanges(
   text: string,
   highlights: AnalysisHighlight[],
-  category: "confirmed" | "unclear",
 ): EvidenceRange[] {
   const ranges: EvidenceRange[] = [];
 
   for (const highlight of highlights) {
-    if (highlight.category !== category) continue;
-
     let searchFrom = 0;
     let start = -1;
     for (let occurrence = 0; occurrence < highlight.occurrence; occurrence += 1) {
@@ -150,7 +283,7 @@ export function findHighlightRanges(
       ranges.push({
         start,
         end: start + highlight.text.length,
-        category,
+        category: highlight.category,
       });
     }
   }
@@ -168,62 +301,169 @@ export function findHighlightRanges(
   }, []);
 }
 
-function isConfirmedFinding(value: unknown): value is ConfirmedFinding {
+function isConfirmedFinding(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): value is ConfirmedFinding {
   return (
     isRecord(value) &&
     isFindingIdentity(value) &&
-    typeof value.detail === "string" &&
+    isNonEmptyString(value.detail) &&
     Array.isArray(value.evidence) &&
-    value.evidence.every(isEvidence)
+    value.evidence.length > 0 &&
+    value.evidence.every((item) =>
+      isEvidence(item, originalRequest, answers),
+    )
   );
 }
 
-function isUnclearFinding(value: unknown): value is UnclearFinding {
-  return (
-    isQuestionFinding(value) &&
-    "evidence" in value &&
-    Array.isArray(value.evidence) &&
-    value.evidence.every(isEvidence)
-  );
-}
-
-function isQuestionFinding(value: unknown): value is QuestionFinding {
+function isOpenFinding(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+  requiresEvidence: boolean,
+): value is OpenFinding {
   return (
     isRecord(value) &&
     isFindingIdentity(value) &&
-    typeof value.explanation === "string" &&
-    typeof value.question === "string" &&
-    ["high", "medium", "low"].includes(value.priority)
+    isNonEmptyString(value.detail) &&
+    Array.isArray(value.evidence) &&
+    (requiresEvidence
+      ? value.evidence.length > 0
+      : value.evidence.length === 0) &&
+    value.evidence.every((item) =>
+      isEvidence(item, originalRequest, answers),
+    ) &&
+    isStringIdArray(value.question_ids)
+  );
+}
+
+function isAnalysisQuestion(value: unknown): value is AnalysisQuestion {
+  return (
+    isRecord(value) &&
+    isValidId(value.id) &&
+    isStringIdArray(value.finding_ids) &&
+    isNonEmptyString(value.question) &&
+    typeof value.required === "boolean" &&
+    typeof value.priority === "string" &&
+    ["high", "medium", "low"].includes(value.priority) &&
+    Array.isArray(value.options) &&
+    value.options.every(isNonEmptyString) &&
+    (value.condition === null || isNonEmptyString(value.condition))
+  );
+}
+
+function isBriefItem(value: unknown): value is BriefItem {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.label) &&
+    isNonEmptyString(value.value) &&
+    isStringIdArray(value.finding_ids) &&
+    isStringIdArray(value.question_ids)
+  );
+}
+
+function isDeliverable(value: unknown): value is Deliverable {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.title) &&
+    isNonEmptyString(value.detail) &&
+    isItemStatus(value.status) &&
+    isStringIdArray(value.finding_ids) &&
+    Array.isArray(value.acceptance_criteria) &&
+    value.acceptance_criteria.length > 0 &&
+    value.acceptance_criteria.every(isAcceptanceCriterion)
+  );
+}
+
+function isAcceptanceCriterion(value: unknown): value is AcceptanceCriterion {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.check) &&
+    isItemStatus(value.status) &&
+    isStringIdArray(value.finding_ids) &&
+    isStringIdArray(value.question_ids)
+  );
+}
+
+function isDeveloperDefault(value: unknown): value is DeveloperDefault {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.decision) &&
+    isNonEmptyString(value.default)
   );
 }
 
 function isFindingIdentity(
   value: Record<string, unknown>,
 ): value is Record<string, string> {
+  return isValidId(value.id) && isNonEmptyString(value.title);
+}
+
+function isEvidence(
+  value: unknown,
+  originalRequest: string,
+  answers: Map<string, string>,
+): value is Evidence {
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value.quote) ||
+    !isPositiveInteger(value.occurrence)
+  ) {
+    return false;
+  }
+
+  if (value.source === "request") {
+    return (
+      !("answer_id" in value) &&
+      hasOccurrence(originalRequest, value.quote, value.occurrence)
+    );
+  }
+
+  if (value.source === "answer" && isValidId(value.answer_id)) {
+    const answerText = answers.get(value.answer_id);
+    return Boolean(
+      answerText && hasOccurrence(answerText, value.quote, value.occurrence),
+    );
+  }
+
+  return false;
+}
+
+function hasOccurrence(text: string, phrase: string, occurrence: number) {
+  let searchFrom = 0;
+  let index = -1;
+  for (let found = 0; found < occurrence; found += 1) {
+    index = text.indexOf(phrase, searchFrom);
+    if (index === -1) return false;
+    searchFrom = index + phrase.length;
+  }
+  return true;
+}
+
+function isStringIdArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isValidId);
+}
+
+function isValidId(value: unknown): value is string {
   return (
-    typeof value.id === "string" &&
-    typeof value.title === "string"
+    typeof value === "string" &&
+    value.length <= 100 &&
+    /^[a-z0-9][a-z0-9_-]*$/iu.test(value)
   );
 }
 
-function isEvidence(value: unknown): value is Evidence {
-  return (
-    isRecord(value) &&
-    ((value.source === "request" && typeof value.quote === "string") ||
-      (value.source === "context" && typeof value.detail === "string"))
-  );
+function isItemStatus(value: unknown): value is ItemStatus {
+  return value === "Confirmed" || value === "To be confirmed";
 }
 
-function isAnalysisHighlight(value: unknown): value is AnalysisHighlight {
-  return (
-    isRecord(value) &&
-    typeof value.text === "string" &&
-    typeof value.occurrence === "number" &&
-    Number.isInteger(value.occurrence) &&
-    value.occurrence > 0 &&
-    (value.category === "confirmed" || value.category === "unclear") &&
-    typeof value.card_id === "string"
-  );
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && Boolean(value.trim());
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

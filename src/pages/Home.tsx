@@ -21,6 +21,17 @@ export function Home() {
         tabIndex={-1}
         aria-labelledby="hero-title"
       >
+        <svg
+          className="hero-ocean-motif"
+          viewBox="0 0 560 220"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M8 168C94 112 180 208 266 150C350 94 436 168 552 66" />
+          <path d="M18 194C112 142 198 226 292 172C378 122 454 178 548 108" />
+          <circle cx="266" cy="150" r="7" />
+          <circle cx="552" cy="66" r="7" />
+        </svg>
         <div className="container">
           <div className="hero-top">
             <div>
@@ -167,7 +178,9 @@ export function Home() {
         </div>
       </section>
 
-      <section className="section evidence-section container">
+      <section
+        className="section evidence-section container"
+      >
         <Heading
           eyebrow="Clarity, with context"
           title="Understand the request. Not just the words."

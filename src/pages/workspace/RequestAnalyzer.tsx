@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   Check,
@@ -8,6 +15,7 @@ import {
   FlaskConical,
   FileText,
   RotateCcw,
+  Upload,
   X,
 } from "lucide-react";
 import { projectExamples, type ProjectExample } from "../../data/projectExamples";
@@ -15,6 +23,9 @@ import { useProject } from "../../context/ProjectContext";
 import { useWorkspacePreferences } from "../../context/PreferencesContext";
 import type { WorkingIdentity } from "../../types/preferences";
 import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
+import { routes } from "../../config/routes";
+import { analyzePrompt } from "../../utils/analyzePrompt";
+import { extractPdfText } from "../../utils/extractPdfText";
 import "../../styles/analyzer.css";
 
 const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
@@ -30,12 +41,16 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
 };
 
 export function RequestAnalyzer() {
+  const navigate = useNavigate();
   const { config } = useWorkingIdentity();
   const { draftRequest, setDraftRequest, project } = useProject();
   const { preferences } = useWorkspacePreferences();
   const [validation, setValidation] = useState("");
   const [status, setStatus] = useState("");
   const [clipboardStatus, setClipboardStatus] = useState("");
+  const [sourceFileName, setSourceFileName] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [pendingExample, setPendingExample] = useState<ProjectExample | null>(
     null,
@@ -67,6 +82,43 @@ export function RequestAnalyzer() {
     setClipboardStatus("");
   }
 
+  async function handlePdfChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (
+      file.type !== "application/pdf" &&
+      !file.name.toLocaleLowerCase().endsWith(".pdf")
+    ) {
+      setValidation("Choose a PDF file.");
+      input.value = "";
+      return;
+    }
+
+    setValidation("");
+    setStatus("");
+    setIsReadingFile(true);
+    try {
+      const text = await extractPdfText(file);
+      if (!text.trim()) {
+        throw new Error(
+          "No selectable text was found. Scanned or image-only PDFs are not supported.",
+        );
+      }
+      setDraftRequest(text);
+      setSourceFileName(file.name);
+      setClipboardStatus(`Text extracted from ${file.name}.`);
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : "Unknown PDF parsing error.";
+      setValidation(`Could not read ${file.name}. ${detail}`);
+    } finally {
+      setIsReadingFile(false);
+      input.value = "";
+    }
+  }
+
   async function pasteFromClipboard() {
     setClipboardStatus("");
     try {
@@ -89,6 +141,7 @@ export function RequestAnalyzer() {
       return;
     }
     setDraftRequest(example.request);
+    setSourceFileName(null);
     setValidation("");
     setStatus("");
   }
@@ -101,6 +154,7 @@ export function RequestAnalyzer() {
   function confirmExampleReplacement() {
     if (!pendingExample) return;
     setDraftRequest(pendingExample.request);
+    setSourceFileName(null);
     setValidation("");
     setStatus("");
     closeReplacementDialog();
@@ -109,27 +163,46 @@ export function RequestAnalyzer() {
   function clearRequest() {
     if (!draftRequest && !project) return;
     setDraftRequest("");
+    setSourceFileName(null);
     setValidation("");
     setStatus("");
     setClipboardStatus("Request cleared.");
   }
 
-  function analyzeRequest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function runAnalysis() {
     if (!draftRequest.trim()) {
       setValidation("Enter a client request before continuing.");
       setStatus("");
       return;
     }
-    if (project && project.originalRequest !== draftRequest) {
+    setValidation("");
+    setStatus("");
+    setIsSubmitting(true);
+    try {
+      const analysis = await analyzePrompt(draftRequest);
+      navigate(routes.report.href, {
+        state: {
+          requestText: draftRequest,
+          references: [],
+          sourceFileName,
+          clarificationAnswers: [],
+          analysis,
+        },
+      });
+    } catch (error) {
       setStatus(
-        "The edited request is not associated with the existing analysis. Reanalysis is required, but no live engine is connected.",
+        error instanceof Error
+          ? error.message
+          : "An unexpected error occurred while analyzing this request.",
       );
-      return;
+    } finally {
+      setIsSubmitting(false);
     }
-    setStatus(
-      "Analysis could not start. The browser analysis integration is not connected yet. Your original request is preserved.",
-    );
+  }
+
+  function analyzeRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void runAnalysis();
   }
 
   return (
@@ -155,7 +228,12 @@ export function RequestAnalyzer() {
       </div>
 
       <div className="analyzer-layout">
-        <form className="request-composer" onSubmit={analyzeRequest} noValidate>
+        <form
+          className="request-composer"
+          onSubmit={analyzeRequest}
+          noValidate
+          aria-busy={isReadingFile || isSubmitting}
+        >
           <div className="composer-label-row">
             <label htmlFor="original-request">Original client request</label>
             {requestChangedFromProject ? (
@@ -180,7 +258,11 @@ export function RequestAnalyzer() {
               validation ? " request-error" : ""
             }${status ? " analysis-status" : ""}`}
             onChange={(event) => updateRequest(event.target.value)}
+            disabled={isReadingFile || isSubmitting}
           />
+          {sourceFileName ? (
+            <p className="request-file-name">Loaded PDF: {sourceFileName}</p>
+          ) : null}
 
           {validation ? (
             <p id="request-error" className="request-validation" role="alert">
@@ -191,7 +273,27 @@ export function RequestAnalyzer() {
 
           <div className="composer-toolbar">
             <div className="composer-actions">
-              <button type="button" onClick={pasteFromClipboard}>
+              <input
+                id="request-pdf-upload"
+                className="analyzer-file-input"
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handlePdfChange}
+                disabled={isReadingFile || isSubmitting}
+                aria-label="Upload a PDF"
+              />
+              <label
+                className="composer-upload-button"
+                htmlFor="request-pdf-upload"
+              >
+                <Upload size={16} aria-hidden="true" />
+                Upload PDF
+              </label>
+              <button
+                type="button"
+                onClick={pasteFromClipboard}
+                disabled={isReadingFile || isSubmitting}
+              >
                 <Clipboard size={16} aria-hidden="true" />
                 Paste from Clipboard
               </button>
@@ -201,6 +303,7 @@ export function RequestAnalyzer() {
                 aria-expanded={examplesOpen}
                 aria-controls="example-request-selector"
                 onClick={() => setExamplesOpen(!examplesOpen)}
+                disabled={isReadingFile || isSubmitting}
               >
                 <FileText size={16} aria-hidden="true" />
                 Try an Example
@@ -208,7 +311,7 @@ export function RequestAnalyzer() {
               <button
                 type="button"
                 onClick={clearRequest}
-                disabled={!draftRequest}
+                disabled={!draftRequest || isReadingFile || isSubmitting}
               >
                 <Eraser size={16} aria-hidden="true" />
                 Clear
@@ -251,6 +354,7 @@ export function RequestAnalyzer() {
                     type="button"
                     key={example.id}
                     onClick={() => requestExample(example)}
+                    disabled={isReadingFile || isSubmitting}
                   >
                     <span>{example.category}</span>
                     <strong>{example.title}</strong>
@@ -271,25 +375,36 @@ export function RequestAnalyzer() {
           ) : null}
 
           <div className="analyzer-primary-row">
-            <button className="analyze-button" type="submit">
+            <button
+              className="analyze-button"
+              type="submit"
+              disabled={isReadingFile || isSubmitting}
+            >
               <FlaskConical size={18} aria-hidden="true" />
-              Analyze Request
+              {isSubmitting ? "Analyzing…" : "Analyze Request"}
             </button>
             {status ? (
               <button
                 className="analyze-retry"
                 type="button"
-                onClick={() => {
-                  setStatus(
-                    "Analysis could not start. The browser analysis integration is not connected yet. Your original request is preserved.",
-                  );
-                }}
+                onClick={() => void runAnalysis()}
+                disabled={isSubmitting || isReadingFile}
               >
                 <RotateCcw size={16} aria-hidden="true" />
                 Retry
               </button>
             ) : null}
           </div>
+          {isReadingFile ? (
+            <p className="clipboard-status" role="status">
+              Extracting PDF text in your browser…
+            </p>
+          ) : null}
+          {isSubmitting ? (
+            <p className="clipboard-status" role="status">
+              Detailed Analysis is being done, Your Patience is impressive!
+            </p>
+          ) : null}
         </form>
 
         <aside className="analyzer-context" aria-label="Analysis guidance">
@@ -351,8 +466,8 @@ export function RequestAnalyzer() {
           </p>
           {project ? (
             <p>
-              Existing project outputs, if any, will remain separate until a
-              reanalysis is available.
+              Analyzing this request creates a report and leaves the existing
+              workspace outputs unchanged.
             </p>
           ) : null}
           <div className="replace-request-actions">

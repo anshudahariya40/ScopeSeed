@@ -6,11 +6,11 @@ import {
   findHighlightRanges,
   isPromptAnalysis,
   type AnalysisHighlight,
-  type ConfirmedFinding,
+  type ClarificationAnswer,
+  type Deliverable,
   type Evidence,
+  type FindingCategory,
   type PromptAnalysis,
-  type QuestionFinding,
-  type UnclearFinding,
 } from "../utils/promptReport";
 import "../styles/report.css";
 
@@ -18,72 +18,160 @@ type ReportData = {
   requestText: string;
   references: string[];
   sourceFileName: string | null;
+  clarificationAnswers: ClarificationAnswer[];
   analysis: PromptAnalysis;
 };
 
-type ReportCard = ConfirmedFinding | QuestionFinding | UnclearFinding;
-type SuggestedQuestion = {
+type DisplayFinding = {
   id: string;
   title: string;
-  question: string;
-  priority: QuestionFinding["priority"];
-  category: "Unclear" | "Missing";
+  detail: string;
+  evidence: Evidence[];
+  question_ids: string[];
+  category: FindingCategory;
 };
 
-const categoryDescriptions = {
-  confirmed: "Requirements explicitly stated in the request.",
-  unclear: "The wording can be read more than one way.",
-  missing: "Information needed to answer accurately or move forward.",
+type ReportSelection = {
+  reportKey: string;
+  key: string;
+  findingIds: string[];
 };
 
-function isReportData(value: unknown): value is ReportData {
+const categoryDescriptions: Record<FindingCategory, string> = {
+  confirmed: "Requirements explicitly stated in the request or answers.",
+  unclear: "The wording can be read in more than one materially different way.",
+  missing: "Information needed to build, deliver, or verify the project.",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isClarificationAnswer(value: unknown): value is ClarificationAnswer {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    "requestText" in value &&
-    typeof value.requestText === "string" &&
-    "references" in value &&
-    Array.isArray(value.references) &&
-    value.references.every((reference) => typeof reference === "string") &&
-    "sourceFileName" in value &&
-    (typeof value.sourceFileName === "string" || value.sourceFileName === null) &&
-    "analysis" in value &&
-    isPromptAnalysis(value.analysis) &&
-    value.analysis.original_request === value.requestText
+    isRecord(value) &&
+    typeof value.answer_id === "string" &&
+    typeof value.question_id === "string" &&
+    typeof value.question === "string" &&
+    typeof value.text === "string"
+  );
+}
+
+function readReportData(value: unknown): ReportData | null {
+  if (
+    !isRecord(value) ||
+    typeof value.requestText !== "string" ||
+    !Array.isArray(value.references) ||
+    !value.references.every((reference) => typeof reference === "string") ||
+    !(typeof value.sourceFileName === "string" || value.sourceFileName === null)
+  ) {
+    return null;
+  }
+
+  const clarificationAnswers =
+    "clarificationAnswers" in value ? value.clarificationAnswers : [];
+  if (
+    !Array.isArray(clarificationAnswers) ||
+    !clarificationAnswers.every(isClarificationAnswer) ||
+    !isPromptAnalysis(value.analysis, clarificationAnswers) ||
+    value.analysis.original_request !== value.requestText
+  ) {
+    return null;
+  }
+
+  return {
+    requestText: value.requestText,
+    references: value.references,
+    sourceFileName: value.sourceFileName,
+    clarificationAnswers,
+    analysis: value.analysis,
+  };
+}
+
+function allFindings(analysis: PromptAnalysis): DisplayFinding[] {
+  return [
+    ...analysis.confirmed.map((finding) => ({
+      ...finding,
+      question_ids: [],
+      category: "confirmed" as const,
+    })),
+    ...analysis.unclear.map((finding) => ({
+      ...finding,
+      category: "unclear" as const,
+    })),
+    ...analysis.missing.map((finding) => ({
+      ...finding,
+      category: "missing" as const,
+    })),
+  ];
+}
+
+function linkedFindingIds(
+  analysis: PromptAnalysis,
+  findingIds: string[],
+  questionIds: string[] = [],
+): string[] {
+  const ids = new Set(findingIds);
+  for (const question of analysis.questions) {
+    if (questionIds.includes(question.id)) {
+      question.finding_ids.forEach((id) => ids.add(id));
+    }
+  }
+  return [...ids];
+}
+
+function evidenceForFindings(findings: DisplayFinding[]): AnalysisHighlight[] {
+  return findings.flatMap((finding) =>
+    finding.evidence
+      .filter((item) => item.source === "request")
+      .map((item) => ({
+        text: item.quote,
+        occurrence: item.occurrence,
+        category: finding.category,
+      })),
   );
 }
 
 function EvidenceList({ evidence }: { evidence: Evidence[] }) {
-  return (
+  return evidence.length ? (
     <span className="report-card-evidence">
       {evidence.map((item, index) => (
         <span className="report-card-quote" key={`${item.source}-${index}`}>
           {item.source === "request"
-            ? `“${item.quote}”`
-            : `Context: ${item.detail}`}
+            ? `Request: “${item.quote}”`
+            : `Answer ${item.answer_id}: “${item.quote}”`}
         </span>
       ))}
     </span>
-  );
+  ) : null;
 }
 
-function evidenceHighlights(
-  cardId: string,
-  category: "confirmed" | "unclear",
-  evidence: Evidence[],
-): AnalysisHighlight[] {
-  return evidence.flatMap((item) =>
-    item.source === "request"
-      ? [
-          {
-            text: item.quote,
-            occurrence: 1,
-            category,
-            card_id: cardId,
-          },
-        ]
-      : [],
-  );
+function HighlightedText({
+  text,
+  highlights,
+}: {
+  text: string;
+  highlights: AnalysisHighlight[];
+}) {
+  const ranges = findHighlightRanges(text, highlights);
+  const segments: ReactNode[] = [];
+  let cursor = 0;
+  for (const [index, range] of ranges.entries()) {
+    if (range.start > cursor) {
+      segments.push(text.slice(cursor, range.start));
+    }
+    segments.push(
+      <mark
+        className={`report-highlight ${range.category}`}
+        key={`highlight-${index}`}
+      >
+        {text.slice(range.start, range.end)}
+      </mark>,
+    );
+    cursor = range.end;
+  }
+  segments.push(text.slice(cursor));
+  return <pre className="report-input-text">{segments}</pre>;
 }
 
 function ReportColumn({
@@ -94,39 +182,38 @@ function ReportColumn({
   originalCount,
   emptyMessage,
   variant,
-  selected,
+  selectedKey,
   onSelect,
   onDismiss,
-  selectedFindingId,
-  onSelectFinding,
 }: {
   idPrefix: string;
   title: string;
   description: string;
-  items: ReportCard[];
+  items: DisplayFinding[];
   originalCount: number;
   emptyMessage: string;
-  variant: "confirmed" | "missing" | "unclear";
-  selected: boolean;
-  onSelect: () => void;
-  onDismiss: (id: string) => void;
-  selectedFindingId: string | null;
-  onSelectFinding: (
-    id: string,
-    category: "confirmed" | "unclear" | "missing",
-  ) => void;
+  variant: FindingCategory;
+  selectedKey: string | null;
+  onSelect: (key: string, findingIds: string[]) => void;
+  onDismiss?: (id: string) => void;
 }) {
+  const categoryKey = `category:${variant}`;
   return (
     <section
-      className={`report-column ${variant}${selected ? " selected" : ""}`}
+      className={`report-column ${variant}${selectedKey === categoryKey ? " selected" : ""}`}
       aria-labelledby={`${idPrefix}-report-${variant}`}
     >
       <h2 id={`${idPrefix}-report-${variant}`}>
         <button
           className="report-category-toggle"
           type="button"
-          aria-pressed={selected}
-          onClick={onSelect}
+          aria-pressed={selectedKey === categoryKey}
+          onClick={() =>
+            onSelect(
+              categoryKey,
+              items.map((item) => item.id),
+            )
+          }
         >
           <span
             className={`report-category-dot ${variant}`}
@@ -139,46 +226,44 @@ function ReportColumn({
       <p className="report-category-description">{description}</p>
       {items.length ? (
         <ul className="report-card-list">
-          {items.map((item) => (
-            <li
-              className={`report-card ${variant}${selectedFindingId === item.id ? " selected" : ""}`}
-              key={item.id}
-            >
-              <button
-                className="report-card-select"
-                type="button"
-                aria-pressed={selectedFindingId === item.id}
-                onClick={() => onSelectFinding(item.id, variant)}
+          {items.map((item) => {
+            const itemKey = `finding:${item.id}`;
+            return (
+              <li
+                className={`report-card ${variant}${selectedKey === itemKey ? " selected" : ""}`}
+                key={item.id}
               >
-                <span className="report-card-heading">
-                  <span className="report-card-title" role="heading" aria-level={3}>
-                    {item.title}
+                <button
+                  className="report-card-select"
+                  type="button"
+                  aria-pressed={selectedKey === itemKey}
+                  onClick={() => onSelect(itemKey, [item.id])}
+                >
+                  <span className="report-card-heading">
+                    <span
+                      className="report-card-title"
+                      role="heading"
+                      aria-level={3}
+                    >
+                      {item.title}
+                    </span>
                   </span>
-                </span>
-                {"evidence" in item && item.evidence.length ? (
                   <EvidenceList evidence={item.evidence} />
-                ) : null}
-                {"detail" in item ? (
                   <span className="report-card-detail">{item.detail}</span>
-                ) : (
-                  <span className="report-card-detail">{item.explanation}</span>
-                )}
-                {"priority" in item ? (
-                  <span className={`report-priority ${item.priority}`}>
-                    {item.priority} priority
-                  </span>
+                </button>
+                {onDismiss ? (
+                  <button
+                    className="report-card-dismiss"
+                    type="button"
+                    aria-label={`Dismiss ${item.title} from this report`}
+                    onClick={() => onDismiss(item.id)}
+                  >
+                    ×
+                  </button>
                 ) : null}
-              </button>
-              <button
-                className="report-card-dismiss"
-                type="button"
-                aria-label={`Dismiss ${item.title} from this report`}
-                onClick={() => onDismiss(item.id)}
-              >
-                ×
-              </button>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="report-empty-message">
@@ -195,122 +280,83 @@ function AnalysisReport({
   data,
   heading,
   idPrefix,
+  reportKey,
   inputTitle,
-  dismissedFindingIds: externalDismissedIds,
+  selection,
+  onSelect,
+  dismissedFindingIds = new Set(),
   onDismissFinding,
 }: {
   data: ReportData;
   heading: string;
   idPrefix: string;
+  reportKey: string;
   inputTitle: string;
+  selection: ReportSelection | null;
+  onSelect: (reportKey: string, key: string, findingIds: string[]) => void;
   dismissedFindingIds?: Set<string>;
   onDismissFinding?: (id: string) => void;
 }) {
-  const [selectedCategory, setSelectedCategory] = useState<
-    "confirmed" | "missing" | "unclear" | null
-  >(null);
-  const [selectedFinding, setSelectedFinding] = useState<{
-    id: string;
-    category: "confirmed" | "unclear" | "missing";
-  } | null>(null);
-  const [localDismissedIds, setLocalDismissedIds] = useState<Set<string>>(
-    () => new Set(),
+  const findings = allFindings(data.analysis);
+  const visibleFindings = findings.filter(
+    (finding) => !dismissedFindingIds.has(finding.id),
   );
-  const dismissedFindingIds = externalDismissedIds ?? localDismissedIds;
+  const selectedKey =
+    selection?.reportKey === reportKey ? selection.key : null;
+  const selectedFindingIds =
+    selection?.reportKey === reportKey ? selection.findingIds : [];
+  const selectedFindings = visibleFindings.filter((finding) =>
+    selectedFindingIds.includes(finding.id),
+  );
+  const highlights = evidenceForFindings(selectedFindings);
+  const hasAnswerEvidence = selectedFindings.some((finding) =>
+    finding.evidence.some((item) => item.source === "answer"),
+  );
+  const readinessLabels = {
+    needs_answers: "Needs clarification",
+    ready_with_defaults: "Ready with defaults",
+    ready: "Ready",
+  };
+  const readinessLabel = readinessLabels[data.analysis.readiness];
+  const selectItem = (key: string, findingIds: string[]) =>
+    onSelect(reportKey, key, findingIds);
 
-  const confirmedItems = data.analysis.confirmed.filter(
-    (item) => !dismissedFindingIds.has(item.id),
-  );
-  const unclearItems = data.analysis.unclear.filter(
-    (item) => !dismissedFindingIds.has(item.id),
-  );
-  const missingItems = data.analysis.missing.filter(
-    (item) => !dismissedFindingIds.has(item.id),
-  );
-  const activeHighlights = data.analysis.highlights.filter(
-    (highlight) => !dismissedFindingIds.has(highlight.card_id),
-  );
-  const selectedFindingCard =
-    selectedFinding?.category === "confirmed"
-      ? confirmedItems.find((item) => item.id === selectedFinding.id)
-      : selectedFinding?.category === "unclear"
-        ? unclearItems.find((item) => item.id === selectedFinding.id)
-        : undefined;
-  const selectedFindingHighlights = selectedFinding
-    ? activeHighlights.filter(
-        (highlight) => highlight.card_id === selectedFinding.id,
-      )
-    : [];
-  const fallbackFindingHighlights =
-    selectedFinding &&
-    selectedFinding.category !== "missing" &&
-    selectedFindingHighlights.length === 0 &&
-    selectedFindingCard &&
-    "evidence" in selectedFindingCard
-      ? evidenceHighlights(
-          selectedFinding.id,
-          selectedFinding.category,
-          selectedFindingCard.evidence,
+  function answerHighlights(answerId: string): AnalysisHighlight[] {
+    return selectedFindings.flatMap((finding) =>
+      finding.evidence
+        .filter(
+          (item) => item.source === "answer" && item.answer_id === answerId,
         )
-      : [];
-  const activeSelection = selectedFinding?.category ?? selectedCategory;
-  const highlightRanges =
-    activeSelection === "confirmed" || activeSelection === "unclear"
-      ? findHighlightRanges(
-          data.requestText,
-          selectedFinding
-            ? selectedFindingHighlights.length
-              ? selectedFindingHighlights
-              : fallbackFindingHighlights
-            : activeHighlights,
-          activeSelection,
-        )
-      : [];
-  const dismissFinding = (id: string) => {
-    if (onDismissFinding) {
-      onDismissFinding(id);
-    } else {
-      setLocalDismissedIds((current) => new Set(current).add(id));
-    }
-    setSelectedFinding((current) => (current?.id === id ? null : current));
-  };
-  const selectFinding = (
-    id: string,
-    category: "confirmed" | "unclear" | "missing",
-  ) => {
-    setSelectedCategory(null);
-    setSelectedFinding((current) =>
-      current?.id === id ? null : { id, category },
+        .map((item) => ({
+          text: item.quote,
+          occurrence: item.occurrence,
+          category: finding.category,
+        })),
     );
-  };
-  const selectCategory = (
-    category: "confirmed" | "missing" | "unclear",
-  ) => {
-    setSelectedFinding(null);
-    setSelectedCategory((current) =>
-      current === category ? null : category,
-    );
-  };
-  const readiness = data.analysis.readiness.replaceAll("_", " ");
-  const readinessLabel = `${readiness.charAt(0).toUpperCase()}${readiness.slice(1)}`;
-  const inputText = data.requestText || "No prompt text was submitted.";
-  const inputSegments: ReactNode[] = [];
-  let cursor = 0;
-  for (const [index, range] of highlightRanges.entries()) {
-    if (range.start > cursor) {
-      inputSegments.push(inputText.slice(cursor, range.start));
-    }
-    inputSegments.push(
-      <mark
-        className={`report-highlight ${range.category}`}
-        key={`highlight-${index}`}
-      >
-        {inputText.slice(range.start, range.end)}
-      </mark>,
-    );
-    cursor = range.end;
   }
-  inputSegments.push(inputText.slice(cursor));
+
+  function selectLinkedItem(
+    key: string,
+    findingIds: string[],
+    questionIds: string[] = [],
+  ) {
+    selectItem(key, linkedFindingIds(data.analysis, findingIds, questionIds));
+  }
+
+  const confirmedItems = visibleFindings.filter(
+    (finding) => finding.category === "confirmed",
+  );
+  const unclearItems = visibleFindings.filter(
+    (finding) => finding.category === "unclear",
+  );
+  const missingItems = visibleFindings.filter(
+    (finding) => finding.category === "missing",
+  );
+  const originalCountByCategory = {
+    confirmed: data.analysis.confirmed.length,
+    unclear: data.analysis.unclear.length,
+    missing: data.analysis.missing.length,
+  };
 
   return (
     <section className="report-analysis-result">
@@ -323,8 +369,8 @@ function AnalysisReport({
       >
         <div className="report-summary-heading">
           <div>
-            <h3 id={`${idPrefix}-summary-title`}>Intent summary</h3>
-            <p>{data.analysis.intent_summary}</p>
+            <h3 id={`${idPrefix}-summary-title`}>Project goal</h3>
+            <p>{data.analysis.goal}</p>
           </div>
           <span
             role="status"
@@ -334,6 +380,14 @@ function AnalysisReport({
             {readinessLabel}
           </span>
         </div>
+        <div className="report-counts" aria-label="Finding counts">
+          {(["confirmed", "unclear", "missing"] as const).map((category) => (
+            <span className={`report-count ${category}`} key={category}>
+              <strong>{data.analysis.counts[category]}</strong>
+              {category}
+            </span>
+          ))}
+        </div>
       </section>
 
       <section
@@ -341,23 +395,24 @@ function AnalysisReport({
         aria-labelledby={`${idPrefix}-input-title`}
       >
         <div className="report-box-heading">
-          <h3 id={`${idPrefix}-input-title`}>
-            {inputTitle}
-          </h3>
+          <h3 id={`${idPrefix}-input-title`}>{inputTitle}</h3>
           {data.sourceFileName ? (
             <span className="report-file-name">{data.sourceFileName}</span>
           ) : null}
         </div>
-        {activeSelection ? (
+        {selectedKey ? (
           <p className="report-highlight-status" role="status">
-            {activeSelection === "missing"
-              ? "Missing items describe information not present in the request, so there are no words to highlight."
-              : highlightRanges.length
-                ? `Highlighted ${highlightRanges.length} source phrase${highlightRanges.length === 1 ? "" : "s"} for ${selectedFinding ? "this finding" : activeSelection}.`
-                : `No matching source phrase was returned for ${selectedFinding ? "this finding" : activeSelection}.`}
+            {highlights.length
+              ? "Highlighted original-request phrases linked to this selection."
+              : hasAnswerEvidence
+                ? "No matching original-request phrase; answer evidence is highlighted below."
+                : "No exact source phrases are linked to this selection."}
           </p>
         ) : null}
-        <pre className="report-input-text">{inputSegments}</pre>
+        <HighlightedText
+          text={data.requestText || "No prompt text was submitted."}
+          highlights={highlights}
+        />
         {data.references.length ? (
           <div className="report-references">
             <h3>Links</h3>
@@ -382,6 +437,26 @@ function AnalysisReport({
         ) : null}
       </section>
 
+      {data.clarificationAnswers.length ? (
+        <section
+          className="report-input-box report-answers-source"
+          aria-labelledby={`${idPrefix}-answers-title`}
+        >
+          <h3 id={`${idPrefix}-answers-title`}>Clarification answers</h3>
+          <div className="report-answer-source-list">
+            {data.clarificationAnswers.map((answer) => (
+              <article key={answer.answer_id}>
+                <h4>{answer.question}</h4>
+                <HighlightedText
+                  text={answer.text}
+                  highlights={answerHighlights(answer.answer_id)}
+                />
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <div className="report-columns">
         <ReportColumn
           idPrefix={idPrefix}
@@ -389,17 +464,11 @@ function AnalysisReport({
           description={categoryDescriptions.confirmed}
           variant="confirmed"
           items={confirmedItems}
-          originalCount={data.analysis.confirmed.length}
+          originalCount={originalCountByCategory.confirmed}
           emptyMessage="No confirmed requirements were identified."
-          selected={selectedCategory === "confirmed"}
-          onDismiss={dismissFinding}
-          selectedFindingId={
-            selectedFinding?.category === "confirmed"
-              ? selectedFinding.id
-              : null
-          }
-          onSelectFinding={selectFinding}
-          onSelect={() => selectCategory("confirmed")}
+          selectedKey={selectedKey}
+          onSelect={selectItem}
+          onDismiss={onDismissFinding}
         />
         <ReportColumn
           idPrefix={idPrefix}
@@ -407,15 +476,11 @@ function AnalysisReport({
           description={categoryDescriptions.unclear}
           variant="unclear"
           items={unclearItems}
-          originalCount={data.analysis.unclear.length}
+          originalCount={originalCountByCategory.unclear}
           emptyMessage="No materially unclear points were identified."
-          selected={selectedCategory === "unclear"}
-          onDismiss={dismissFinding}
-          selectedFindingId={
-            selectedFinding?.category === "unclear" ? selectedFinding.id : null
-          }
-          onSelectFinding={selectFinding}
-          onSelect={() => selectCategory("unclear")}
+          selectedKey={selectedKey}
+          onSelect={selectItem}
+          onDismiss={onDismissFinding}
         />
         <ReportColumn
           idPrefix={idPrefix}
@@ -423,45 +488,175 @@ function AnalysisReport({
           description={categoryDescriptions.missing}
           variant="missing"
           items={missingItems}
-          originalCount={data.analysis.missing.length}
+          originalCount={originalCountByCategory.missing}
           emptyMessage="No essential information is missing."
-          selected={selectedCategory === "missing"}
-          onDismiss={dismissFinding}
-          selectedFindingId={
-            selectedFinding?.category === "missing" ? selectedFinding.id : null
-          }
-          onSelectFinding={selectFinding}
-          onSelect={() => selectCategory("missing")}
+          selectedKey={selectedKey}
+          onSelect={selectItem}
+          onDismiss={onDismissFinding}
         />
       </div>
 
       <section
-        className="report-assumptions"
-        aria-labelledby={`${idPrefix}-assumptions-title`}
+        className="report-content-panel"
+        aria-labelledby={`${idPrefix}-brief-title`}
       >
-        <h3 id={`${idPrefix}-assumptions-title`}>Assumptions</h3>
-        {data.analysis.assumptions.length ? (
-          <ul>
-            {data.analysis.assumptions.map((assumption, index) => (
-              <li key={`assumption-${index}`}>{assumption}</li>
+        <h3 id={`${idPrefix}-brief-title`}>Build brief</h3>
+        {data.analysis.brief.length ? (
+          <ul className="report-brief-list">
+            {data.analysis.brief.map((item, index) => {
+              const key = `brief:${index}`;
+              return (
+                <li key={`${item.label}-${index}`}>
+                  <button
+                    className={`report-brief-item${selectedKey === key ? " selected" : ""}`}
+                    type="button"
+                    aria-pressed={selectedKey === key}
+                    onClick={() =>
+                      selectLinkedItem(key, item.finding_ids, item.question_ids)
+                    }
+                  >
+                    <strong>{item.label}</strong>
+                    <span>{item.value}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="report-empty-message">
+            No brief fields were needed for this request.
+          </p>
+        )}
+      </section>
+
+      <section
+        className="report-content-panel"
+        aria-labelledby={`${idPrefix}-deliverables-title`}
+      >
+        <h3 id={`${idPrefix}-deliverables-title`}>Deliverables and checks</h3>
+        {data.analysis.deliverables.length ? (
+          <div className="report-deliverable-list">
+            {data.analysis.deliverables.map((item, index) => (
+              <DeliverableCard
+                key={`${item.title}-${index}`}
+                item={item}
+                index={index}
+                selectedKey={selectedKey}
+                onSelect={selectLinkedItem}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="report-empty-message">
+            No deliverables were identified in the request.
+          </p>
+        )}
+      </section>
+
+      <section
+        className="report-content-panel"
+        aria-labelledby={`${idPrefix}-defaults-title`}
+      >
+        <h3 id={`${idPrefix}-defaults-title`}>Developer defaults</h3>
+        {data.analysis.developer_defaults.length ? (
+          <ul className="report-default-list">
+            {data.analysis.developer_defaults.map((item, index) => (
+              <li key={`${item.decision}-${index}`}>
+                <strong>{item.decision}</strong>
+                <span>{item.default}</span>
+              </li>
             ))}
           </ul>
         ) : (
-          <p>No material assumptions were needed.</p>
+          <p className="report-empty-message">
+            No developer defaults were needed.
+          </p>
         )}
       </section>
     </section>
   );
 }
 
+function DeliverableCard({
+  item,
+  index,
+  selectedKey,
+  onSelect,
+}: {
+  item: Deliverable;
+  index: number;
+  selectedKey: string | null;
+  onSelect: (
+    key: string,
+    findingIds: string[],
+    questionIds?: string[],
+  ) => void;
+}) {
+  const key = `deliverable:${index}`;
+  return (
+    <article
+      className={`report-deliverable${selectedKey === key ? " selected" : ""}`}
+    >
+      <div className="report-deliverable-heading">
+        <button
+          className="report-linked-title"
+          type="button"
+          aria-pressed={selectedKey === key}
+          onClick={() => onSelect(key, item.finding_ids)}
+        >
+          <strong>{item.title}</strong>
+          <span>{item.detail}</span>
+        </button>
+        <span className={`report-item-status ${item.status.toLowerCase().replaceAll(" ", "-")}`}>
+          {item.status}
+        </span>
+      </div>
+      <h4>Acceptance criteria</h4>
+      <ul className="report-criteria-list">
+        {item.acceptance_criteria.map((criterion, criterionIndex) => {
+          const criterionKey = `criterion:${index}:${criterionIndex}`;
+          return (
+            <li
+              className={
+                selectedKey === criterionKey ? "report-criterion selected" : "report-criterion"
+              }
+              key={`${criterion.check}-${criterionIndex}`}
+            >
+              <button
+                type="button"
+                aria-pressed={selectedKey === criterionKey}
+                onClick={() =>
+                  onSelect(
+                    criterionKey,
+                    criterion.finding_ids,
+                    criterion.question_ids,
+                  )
+                }
+              >
+                <span>{criterion.check}</span>
+                <span
+                  className={`report-item-status ${criterion.status.toLowerCase().replaceAll(" ", "-")}`}
+                >
+                  {criterion.status}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </article>
+  );
+}
+
 export function Report() {
   const location = useLocation();
-  const data = isReportData(location.state) ? location.state : null;
-  const [answerText, setAnswerText] = useState("");
+  const data = readReportData(location.state);
+  const [answerValues, setAnswerValues] = useState<Record<string, string>>({});
   const [copyStatus, setCopyStatus] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isSubmittingAnswers, setIsSubmittingAnswers] = useState(false);
   const [followUpReport, setFollowUpReport] = useState<ReportData | null>(null);
+  const [selection, setSelection] = useState<ReportSelection | null>(null);
   const [dismissedFindingIds, setDismissedFindingIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -479,25 +674,16 @@ export function Report() {
   }
 
   const reportData = data;
-  const suggestedQuestions: SuggestedQuestion[] = [
-    ...data.analysis.unclear.map((finding) => ({
-      id: finding.id,
-      title: finding.title,
-      question: finding.question,
-      priority: finding.priority,
-      category: "Unclear" as const,
-    })),
-    ...data.analysis.missing.map((finding) => ({
-      id: finding.id,
-      title: finding.title,
-      question: finding.question,
-      priority: finding.priority,
-      category: "Missing" as const,
-    })),
-  ].filter((item) => !dismissedFindingIds.has(item.id));
+  const currentReport = followUpReport ?? reportData;
+  const currentReportKey = followUpReport ? "answered" : "user-input";
+  const suggestedQuestions = currentReport.analysis.questions.filter(
+    (question) =>
+      question.finding_ids.some((id) => !dismissedFindingIds.has(id)),
+  );
   const questionsForCopy = suggestedQuestions
-    .map((item, index) => `${index + 1}. ${item.question}`)
+    .map((question, index) => `${index + 1}. ${question.question}`)
     .join("\n");
+  const answeredCount = currentReport.clarificationAnswers.length;
 
   async function copySuggestedQuestions() {
     try {
@@ -515,35 +701,41 @@ export function Report() {
 
   async function submitAnswers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const answers = answerText.trim();
-    if (!answers) return;
+    const newAnswers: ClarificationAnswer[] = [];
+    for (const question of suggestedQuestions) {
+      const text = answerValues[question.id]?.trim();
+      if (text) {
+        newAnswers.push({
+          answer_id: `answer-${answeredCount + newAnswers.length + 1}`,
+          question_id: question.id,
+          question: question.question,
+          text,
+        });
+      }
+    }
+    if (!newAnswers.length) {
+      setSubmitError("Answer at least one question before submitting.");
+      return;
+    }
 
-    const questionText = suggestedQuestions
-      .map(
-        (item, index) =>
-          `${index + 1}. [${item.category}] ${item.question}`,
-      )
-      .join("\n");
-    const followUpPrompt = [
-      "Original user prompt:",
-      reportData.requestText,
-      "Questions suggested by the original report:",
-      questionText,
-      "User's answers to the questions:",
-      answers,
-    ].join("\n\n");
-
+    const clarificationAnswers = [
+      ...currentReport.clarificationAnswers,
+      ...newAnswers,
+    ];
     setSubmitError("");
     setIsSubmittingAnswers(true);
-    setFollowUpReport(null);
     try {
-      const analysis = await analyzePrompt(followUpPrompt);
+      const analysis = await analyzePrompt(
+        reportData.requestText,
+        clarificationAnswers,
+      );
       setFollowUpReport({
-        requestText: followUpPrompt,
-        references: reportData.references,
-        sourceFileName: null,
+        ...reportData,
+        clarificationAnswers,
         analysis,
       });
+      setAnswerValues({});
+      setSelection(null);
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -555,29 +747,59 @@ export function Report() {
     }
   }
 
+  function selectReportItem(
+    reportKey: string,
+    key: string,
+    findingIds: string[],
+  ) {
+    setSelection((current) =>
+      current?.reportKey === reportKey && current.key === key
+        ? null
+        : { reportKey, key, findingIds },
+    );
+  }
+
   return (
     <div className="container report-page">
       <header className="page-intro">
         <span className="eyebrow">Quality Analysis</span>
         <h1>
-          Prompt <em>report.</em>
+          Project <em>brief.</em>
         </h1>
         <p>
-          A structured analysis of your input. Select a category to highlight
-          the exact phrases Gemini cited.
+          A build-ready review of your request. Select findings, brief fields,
+          or checks to highlight their source evidence.
         </p>
       </header>
 
       <AnalysisReport
         data={data}
-        heading="User input report"
+        heading="Project brief analysis"
         idPrefix="user-input"
+        reportKey="user-input"
         inputTitle="Original request"
+        selection={selection}
+        onSelect={selectReportItem}
         dismissedFindingIds={dismissedFindingIds}
-        onDismissFinding={(id) =>
-          setDismissedFindingIds((current) => new Set(current).add(id))
-        }
+        onDismissFinding={(id) => {
+          setDismissedFindingIds((current) => new Set(current).add(id));
+          setSelection((current) =>
+            current?.findingIds.includes(id) ? null : current,
+          );
+        }}
       />
+
+      {followUpReport ? (
+        <AnalysisReport
+          data={followUpReport}
+          heading="Updated brief with your answers"
+          idPrefix="answered"
+          reportKey="answered"
+          inputTitle="Original request"
+          selection={selection}
+          onSelect={selectReportItem}
+        />
+      ) : null}
 
       {suggestedQuestions.length ? (
         <section
@@ -587,10 +809,10 @@ export function Report() {
         >
           <div className="report-follow-up-heading">
             <div>
-              <h2 id="report-follow-up-title">Answer the suggested questions</h2>
+              <h2 id="report-follow-up-title">Answer open questions</h2>
               <p>
-                Clarify the open points, then submit your answers for a second
-                analysis of the original prompt and your clarifications.
+                Questions still open for the latest brief. Your answers will
+                update the brief and remove resolved questions.
               </p>
             </div>
           </div>
@@ -601,7 +823,7 @@ export function Report() {
             >
               <div className="report-follow-up-panel-heading">
                 <h3 id="report-suggested-questions-title">
-                  Questions from the report
+                  Questions from the brief
                 </h3>
                 <button
                   className="button secondary report-copy-questions"
@@ -612,18 +834,44 @@ export function Report() {
                 </button>
               </div>
               <ol className="report-suggested-questions">
-                {suggestedQuestions.map((item) => (
-                  <li key={item.id}>
-                    <span className={`report-question-category ${item.category.toLowerCase()}`}>
-                      {item.category}
-                    </span>
-                    <span className={`report-priority ${item.priority}`}>
-                      {item.priority} priority
-                    </span>
-                    <strong>{item.title}</strong>
-                    <p>{item.question}</p>
-                  </li>
-                ))}
+                {suggestedQuestions.map((question) => {
+                  const key = `question:${question.id}`;
+                  const findingIds = linkedFindingIds(
+                    currentReport.analysis,
+                    question.finding_ids,
+                  );
+                  return (
+                    <li key={question.id}>
+                      <button
+                        className={`report-question-select${selection?.reportKey === currentReportKey && selection.key === key ? " selected" : ""}`}
+                        type="button"
+                        aria-pressed={
+                          selection?.reportKey === currentReportKey &&
+                          selection.key === key
+                        }
+                        onClick={() =>
+                          selectReportItem(currentReportKey, key, findingIds)
+                        }
+                      >
+                        <span className={`report-priority ${question.priority}`}>
+                          {question.required ? "Required" : "Optional"} ·{" "}
+                          {question.priority} priority
+                        </span>
+                        <span>{question.question}</span>
+                        {question.options.length ? (
+                          <span className="report-question-options">
+                            Options: {question.options.join(" · ")}
+                          </span>
+                        ) : null}
+                        {question.condition ? (
+                          <span className="report-question-condition">
+                            If: {question.condition}
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
               {copyStatus ? (
                 <p className="report-follow-up-status" role="status">
@@ -636,23 +884,39 @@ export function Report() {
               className="report-follow-up-panel report-answers-form"
               onSubmit={submitAnswers}
             >
-              <label htmlFor="report-user-answers">Your answers</label>
+              <h3>Your answers</h3>
               <p className="report-answer-help">
-                Answer in the same order as the questions, or include their
-                numbers so each answer is clear.
+                Answer any questions you can. Leave the others blank to keep
+                them open for a later review.
               </p>
-              <textarea
-                id="report-user-answers"
-                value={answerText}
-                onChange={(event) => setAnswerText(event.currentTarget.value)}
-                placeholder="Type or paste your answers here..."
-                rows={8}
-                disabled={isSubmittingAnswers}
-              />
+              {suggestedQuestions.map((question, index) => {
+                const answerId = `report-answer-${question.id}`;
+                return (
+                  <div className="report-answer-field" key={question.id}>
+                    <label htmlFor={answerId}>
+                      {index + 1}. {question.question}
+                    </label>
+                    <textarea
+                      id={answerId}
+                      value={answerValues[question.id] ?? ""}
+                      onChange={(event) =>
+                        setAnswerValues((current) => ({
+                          ...current,
+                          [question.id]: event.currentTarget.value,
+                        }))
+                      }
+                      placeholder="Type your answer..."
+                      rows={3}
+                      maxLength={5000}
+                      disabled={isSubmittingAnswers}
+                    />
+                  </div>
+                );
+              })}
               <p className="report-answer-disclosure">
-                Submitting sends the original prompt, suggested questions, and
-                your answers to Google Gemini for another analysis. API use may
-                incur charges.
+                Submitting sends the original request, previous answers, and
+                these new answers to Google Gemini for another analysis. API
+                use may incur charges.
               </p>
               {isSubmittingAnswers ? (
                 <p className="report-follow-up-status" role="status">
@@ -668,23 +932,19 @@ export function Report() {
                 <button
                   className="button primary"
                   type="submit"
-                  disabled={!answerText.trim() || isSubmittingAnswers}
+                  disabled={
+                    isSubmittingAnswers ||
+                    !suggestedQuestions.some((question) =>
+                      answerValues[question.id]?.trim(),
+                    )
+                  }
                 >
-                  {isSubmittingAnswers ? "Updating report…" : "Submit answers"}
+                  {isSubmittingAnswers ? "Updating brief…" : "Submit answers"}
                 </button>
               </div>
             </form>
           </div>
         </section>
-      ) : null}
-
-      {followUpReport ? (
-        <AnalysisReport
-          data={followUpReport}
-          heading="Report with your answers"
-          idPrefix="answered"
-          inputTitle="Original prompt and answers"
-        />
       ) : null}
 
       <div className="report-actions">

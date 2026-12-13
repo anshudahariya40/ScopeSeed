@@ -266,6 +266,15 @@ function PromptInputPanel({ id }: { id: string }) {
     setUploadMessage(null);
   }
 
+  function clearPrompt() {
+    setRequestText("");
+    setSourceFileName(null);
+    setUploadMessage(null);
+    setLinkValue("");
+    setReferences([]);
+    setLinkMessage(null);
+  }
+
   function addLinkReference() {
     let url: URL;
     try {
@@ -296,6 +305,12 @@ function PromptInputPanel({ id }: { id: string }) {
     });
   }
 
+  function removeLinkReference(reference: string) {
+    setReferences((current) =>
+      current.filter((item) => item !== reference),
+    );
+  }
+
   async function submitReport() {
     if (!requestText.trim() && references.length === 0) {
       setUploadMessage({
@@ -312,7 +327,13 @@ function PromptInputPanel({ id }: { id: string }) {
         ? await analyzePrompt(requestText)
         : createEmptyPromptAnalysis(requestText);
       navigate(routes.report.href, {
-        state: { requestText, references, sourceFileName, analysis },
+        state: {
+          requestText,
+          references,
+          sourceFileName,
+          clarificationAnswers: [],
+          analysis,
+        },
       });
     } catch (error) {
       const detail =
@@ -340,21 +361,43 @@ function PromptInputPanel({ id }: { id: string }) {
           <span className="mini-icon" aria-hidden="true">
             ≋
           </span>
-          <h3 id={`${id}-input-title`}>Prompt and source input</h3>
+          <div>
+            <h3 id={`${id}-input-title`}>Quality Analysis</h3>
+            <p>Check prompt clarity and requirements before submitting.</p>
+          </div>
         </div>
-        <label className="quality-field-label" htmlFor={`${id}-prompt`}>
-          Write or paste your prompt
-        </label>
+        <div className="quality-label-row">
+          <label className="quality-field-label" htmlFor={`${id}-prompt`}>
+            Prompt or source text
+          </label>
+          <span>
+            {requestText.trim()
+              ? requestText.trim().split(/\s+/u).length
+              : 0}{" "}
+            words
+          </span>
+        </div>
         <textarea
           id={`${id}-prompt`}
           className="quality-prompt-input"
           value={requestText}
           onChange={(event) => updateRequestText(event.currentTarget.value)}
-          placeholder="Write or paste text here..."
-          rows={10}
+          placeholder="Paste the prompt you want ScopeSeed to evaluate..."
+          rows={7}
           disabled={isSubmitting}
           aria-describedby={`${id}-prompt-help`}
         />
+        <div className="quality-text-actions">
+          <span>{requestText.length} characters</span>
+          <button
+            type="button"
+            className="quality-clear-button"
+            onClick={clearPrompt}
+            disabled={!requestText || isSubmitting}
+          >
+            Clear
+          </button>
+        </div>
         <p id={`${id}-prompt-help`} className="quality-help">
           PDF and DOCX text is extracted in your browser and placed here. For a
           web page, paste its text or add the URL as a reference.
@@ -369,6 +412,9 @@ function PromptInputPanel({ id }: { id: string }) {
             <label className="quality-field-label" htmlFor={fileInputId}>
               Upload a file
             </label>
+            <p className="quality-source-help">
+              PDF or DOCX · extracted locally
+            </p>
             <div className="quality-upload-control">
               <label
                 className="button secondary quality-upload-button"
@@ -386,6 +432,18 @@ function PromptInputPanel({ id }: { id: string }) {
                 aria-label="Upload a PDF or DOCX file"
               />
             </div>
+            {sourceFileName ? (
+              <p className="quality-selected-file">
+                <span>Selected</span>
+                {sourceFileName}
+                <button
+                  type="button"
+                  onClick={() => setSourceFileName(null)}
+                >
+                  Remove
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="quality-source-option">
             <label className="quality-field-label" htmlFor={linkInputId}>
@@ -443,6 +501,13 @@ function PromptInputPanel({ id }: { id: string }) {
                 <a href={reference} target="_blank" rel="noopener noreferrer">
                   {reference}
                 </a>
+                <button
+                  type="button"
+                  onClick={() => removeLinkReference(reference)}
+                  aria-label={`Remove ${reference}`}
+                >
+                  Remove
+                </button>
               </li>
             ))}
           </ul>
@@ -450,7 +515,7 @@ function PromptInputPanel({ id }: { id: string }) {
         <div className="quality-submit-row">
           {isSubmitting ? (
             <p className="quality-analysis-status" role="status">
-              Detailed Analysis is being done, Your Patience is impressive!
+              Analysis is in progress. Keep this page open while the request is processed.
             </p>
           ) : null}
           <button

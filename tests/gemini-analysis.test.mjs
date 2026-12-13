@@ -8,10 +8,18 @@ import {
 } from "../server/analysis.mjs";
 
 const input = "Please build a booking website. Ship by June, ideally ASAP.";
+const clarificationAnswers = [
+  {
+    answer_id: "answer-1",
+    question_id: "delivery-year",
+    question: "Which year should the June launch date use?",
+    text: "Launch on June 15.",
+  },
+];
 const modelAnalysis = {
   original_request: input,
-  intent_summary:
-    "The user wants a booking website delivered by a preferred June date.",
+  goal: "Prepare a verifiable brief for a booking website.",
+  readiness: "needs_answers",
   counts: { confirmed: 1, unclear: 1, missing: 1 },
   confirmed: [
     {
@@ -19,89 +27,174 @@ const modelAnalysis = {
       title: "Build a booking website",
       detail: "The requested deliverable is a booking website.",
       evidence: [
-        { source: "request", quote: "Please build a booking website." },
+        {
+          source: "request",
+          quote: "Please build a booking website.",
+          occurrence: 1,
+        },
       ],
     },
   ],
   unclear: [
     {
-      id: "delivery-date",
+      id: "delivery-timing",
       title: "Delivery timing",
-      explanation: "June is not a precise date and ASAP is subjective.",
-      question: "What exact delivery date should be used?",
-      priority: "high",
+      detail: "June lacks a year, and ASAP has no measurable target.",
       evidence: [
-        { source: "request", quote: "Ship by June, ideally ASAP." },
+        { source: "request", quote: "ideally ASAP.", occurrence: 1 },
+        {
+          source: "answer",
+          answer_id: "answer-1",
+          quote: "June 15.",
+          occurrence: 1,
+        },
       ],
+      question_ids: ["delivery-year"],
     },
   ],
   missing: [
     {
       id: "project-budget",
-      title: "Budget",
-      explanation: "No budget or cost constraint is provided.",
+      title: "Project budget",
+      detail: "A budget is needed to verify the proposed project scope.",
+      evidence: [],
+      question_ids: ["budget-needed"],
+    },
+  ],
+  questions: [
+    {
+      id: "delivery-year",
+      finding_ids: ["delivery-timing"],
+      question: "Which year should the June launch date use?",
+      required: true,
+      priority: "high",
+      options: [],
+      condition: null,
+    },
+    {
+      id: "budget-needed",
+      finding_ids: ["project-budget"],
       question: "What budget should be used for planning?",
+      required: false,
       priority: "medium",
+      options: ["Provide a range", "Developer can choose"],
+      condition: null,
     },
   ],
-  highlights: [
+  brief: [
     {
-      text: "build a booking website",
-      occurrence: 1,
-      category: "confirmed",
-      card_id: "booking-site",
-    },
-    {
-      text: "ASAP",
-      occurrence: 1,
-      category: "unclear",
-      card_id: "delivery-date",
+      label: "Delivery timing",
+      value: "June 15; year is To be confirmed.",
+      finding_ids: ["delivery-timing"],
+      question_ids: ["delivery-year"],
     },
   ],
-  assumptions: [],
-  readiness: "needs_clarification",
+  deliverables: [
+    {
+      title: "Booking website",
+      detail: "A website that supports booking.",
+      status: "Confirmed",
+      finding_ids: ["booking-site"],
+      acceptance_criteria: [
+        {
+          check: "A user can complete a booking.",
+          status: "Confirmed",
+          finding_ids: ["booking-site"],
+          question_ids: [],
+        },
+      ],
+    },
+  ],
+  developer_defaults: [
+    {
+      decision: "Implementation details",
+      default: "The developer chooses appropriate tools.",
+    },
+  ],
 };
 
-test("Gemini analysis matches the requested schema and preserves the request", () => {
-  assert.deepEqual(validatePromptAnalysis(modelAnalysis, input), modelAnalysis);
+test("analysis validates the build brief, references, and exact source evidence", () => {
+  assert.deepEqual(
+    validatePromptAnalysis(modelAnalysis, input, clarificationAnswers),
+    modelAnalysis,
+  );
 });
 
-test("analysis rejects a changed original request or unsupported evidence", () => {
+test("analysis rejects changed requests and request or answer evidence not in its source", () => {
   const changedRequest = structuredClone(modelAnalysis);
   changedRequest.original_request = "A paraphrase.";
   assert.throws(
-    () => validatePromptAnalysis(changedRequest, input),
+    () => validatePromptAnalysis(changedRequest, input, clarificationAnswers),
     /invalid analysis/u,
   );
 
-  const inventedEvidence = structuredClone(modelAnalysis);
-  inventedEvidence.confirmed[0].evidence[0].quote = "Build an app.";
+  const inventedRequestEvidence = structuredClone(modelAnalysis);
+  inventedRequestEvidence.confirmed[0].evidence[0].quote = "Build an app.";
   assert.throws(
-    () => validatePromptAnalysis(inventedEvidence, input),
+    () =>
+      validatePromptAnalysis(
+        inventedRequestEvidence,
+        input,
+        clarificationAnswers,
+      ),
+    /does not match/u,
+  );
+
+  const inventedAnswerEvidence = structuredClone(modelAnalysis);
+  inventedAnswerEvidence.unclear[0].evidence[1].quote = "June 31.";
+  assert.throws(
+    () =>
+      validatePromptAnalysis(
+        inventedAnswerEvidence,
+        input,
+        clarificationAnswers,
+      ),
     /does not match/u,
   );
 });
 
-test("analysis rejects incorrect counts and invalid highlight occurrences", () => {
+test("analysis rejects incorrect counts, unresolved references, and readiness", () => {
   const wrongCounts = structuredClone(modelAnalysis);
   wrongCounts.counts.missing = 2;
   assert.throws(
-    () => validatePromptAnalysis(wrongCounts, input),
+    () => validatePromptAnalysis(wrongCounts, input, clarificationAnswers),
     /incorrect analysis counts/u,
   );
 
-  const invalidHighlight = structuredClone(modelAnalysis);
-  invalidHighlight.highlights[0].occurrence = 2;
+  const invalidReference = structuredClone(modelAnalysis);
+  invalidReference.brief[0].question_ids = ["unknown-question"];
   assert.throws(
-    () => validatePromptAnalysis(invalidHighlight, input),
-    /highlight that does not match/u,
+    () => validatePromptAnalysis(invalidReference, input, clarificationAnswers),
+    /unknown question/u,
+  );
+
+  const invalidReadiness = structuredClone(modelAnalysis);
+  invalidReadiness.readiness = "ready";
+  assert.throws(
+    () => validatePromptAnalysis(invalidReadiness, input, clarificationAnswers),
+    /readiness that does not match/u,
+  );
+
+  const fabricatedMissingEvidence = structuredClone(modelAnalysis);
+  fabricatedMissingEvidence.missing[0].evidence = [
+    { source: "request", quote: "Ship by June", occurrence: 1 },
+  ];
+  assert.throws(
+    () =>
+      validatePromptAnalysis(
+        fabricatedMissingEvidence,
+        input,
+        clarificationAnswers,
+      ),
+    /evidence in an invalid category/u,
   );
 });
 
-test("Gemini receives the analyst prompt and returns structured JSON", async () => {
+test("Gemini receives the build-brief prompt and both input sources", async () => {
   let requestUrl;
   let requestOptions;
   const analysis = await analyzePromptWithGemini(input, {
+    clarificationAnswers,
     apiKey: "test-key-not-a-secret",
     fetchImpl: async (url, options) => {
       requestUrl = url;
@@ -134,10 +227,14 @@ test("Gemini receives the analyst prompt and returns structured JSON", async () 
   assert.equal(request.response_format.mime_type, "application/json");
   assert.deepEqual(request.response_format.schema, analysisOutputSchema);
   assert.equal(request.generation_config.thinking_level, "high");
-  assert.match(request.system_instruction, /You are a prompt and intent analyst/u);
-  assert.match(request.system_instruction, /Return only valid JSON in this structure/u);
-  assert.match(request.input, /No earlier conversation history/u);
-  assert.ok(request.input.includes(input));
+  assert.match(request.system_instruction, /You are ScopeSeed/u);
+  assert.match(request.system_instruction, /Return valid JSON only/u);
+  assert.ok(!request.system_instruction.includes("{{USER_REQUEST}}"));
+  assert.ok(!request.system_instruction.includes("{{CLARIFICATION_ANSWERS}}"));
+  assert.deepEqual(JSON.parse(request.input), {
+    original_request: input,
+    clarification_answers: clarificationAnswers,
+  });
   assert.deepEqual(analysis, modelAnalysis);
 });
 

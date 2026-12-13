@@ -64,7 +64,7 @@
   padding: 8px 10px;
   color: var(--body);
   text-decoration: none;
-  font-size: 0.82rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   transition:
     background 150ms ease,
@@ -216,7 +216,7 @@
 .workspace-welcome h1 {
   margin-top: 8px;
   font-family: var(--font-editorial);
-  font-size: clamp(2.35rem, 4.2vw, 4.15rem);
+  font-size: var(--font-page);
   line-height: 1;
 }
 .workspace-welcome p {
@@ -256,7 +256,7 @@
   background: color-mix(in srgb, var(--workspace-accent) 7%, var(--surface));
   padding: 10px 14px;
   color: var(--body);
-  font-size: 0.84rem;
+  font-size: 0.9375rem;
 }
 .workspace-guidance svg {
   flex: 0 0 auto;
@@ -277,7 +277,7 @@
 .workspace-panel h2 {
   margin-top: 6px;
   font-family: var(--font-editorial);
-  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
   line-height: 1.15;
 }
 .workspace-panel-heading {
@@ -298,7 +298,7 @@
 .current-project > p {
   margin-top: 12px;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.9375rem;
 }
 .workspace-inline-actions {
   display: flex;

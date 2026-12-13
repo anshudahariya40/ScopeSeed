@@ -92,7 +92,9 @@ const server = createServer(async (request, response) => {
       throw new RequestError("Enter prompt text to analyze.", 400);
     }
 
-    const analysis = await analyzePromptWithGemini(body.text);
+    const analysis = await analyzePromptWithGemini(body.text, {
+      clarificationAnswers: body.clarificationAnswers ?? [],
+    });
     sendJson(response, 200, { model: GEMINI_MODEL, analysis });
   } catch (error) {
     if (error instanceof RequestError || error instanceof AnalysisError) {
