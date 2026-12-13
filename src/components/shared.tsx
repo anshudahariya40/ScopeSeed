@@ -6,9 +6,10 @@ import {
   type Status,
 } from "../data/homepageExamples";
 import { routes } from "../config/routes";
+import { BRAND } from "../config/brand";
 export function Logo() {
   return (
-    <Link className="brand" to={routes.home.href} aria-label="BriefReady home">
+    <Link className="brand" to={routes.home.href} aria-label={`${BRAND.name} home`}>
       <svg
         width="31"
         height="35"
@@ -24,7 +25,7 @@ export function Logo() {
         />
       </svg>
       <span>
-        Brief<span className="brand-light">Ready</span>
+        Scope<span className="brand-light">Seed</span>
         <span className="brand-dot">.</span>
       </span>
     </Link>

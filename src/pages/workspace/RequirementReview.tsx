@@ -23,6 +23,7 @@ import {
   type EvidenceVerification,
 } from "../../utils/evidenceVerification";
 import "../../styles/requirements.css";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 type ClassificationFilter = "all" | Status | "reviewed" | "not-reviewed";
 
@@ -86,6 +87,7 @@ function HighlightedRequest({
 }
 
 export function RequirementReview() {
+  const { config } = useWorkingIdentity();
   const {
     project,
     draftRequest,
@@ -224,6 +226,9 @@ export function RequirementReview() {
           <p>
             Review your client's requirements and verify the original wording
             before preparing your project brief.
+          </p>
+          <p className="role-page-guidance">
+            {config.pageGuidance.requirements}
           </p>
         </div>
         <div className="heading-actions">

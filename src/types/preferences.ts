@@ -14,3 +14,15 @@ export interface WorkspacePreferences {
   clearFocus: boolean;
   comfortableTouch: boolean;
 }
+
+export type WorkspaceCapability =
+  | "editOwnRequest"
+  | "editProfessionalBrief"
+  | "editProfessionalDeliverables"
+  | "createClarificationQuestions"
+  | "answerClarificationQuestions"
+  | "recordProjectQuestion"
+  | "requestScopeChange"
+  | "reviewScopeChange"
+  | "copyProfessionalPackage"
+  | "copyClientSummary";

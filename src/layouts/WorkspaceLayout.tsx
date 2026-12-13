@@ -22,6 +22,9 @@ import {
   mobileDestinations,
   workspaceNavigation,
 } from "../config/workspaceNavigation";
+import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
+import type { CSSProperties } from "react";
+import { BRAND } from "../config/brand";
 import "../styles/workspace.css";
 
 const titles: Record<string, string> = {
@@ -34,6 +37,7 @@ const titles: Record<string, string> = {
   "/workspace/questions": "Client Questions",
   "/workspace/review": "Review and Copy",
   "/workspace/settings": "Settings",
+  "/workspace/changes": "Change Requests",
 };
 
 export function WorkspaceLayout() {
@@ -45,9 +49,16 @@ export function WorkspaceLayout() {
   const navigate = useNavigate();
   const { appearance, setAppearance } = useTheme();
   const { project } = useProject();
+  const { role, config, setRole } = useWorkingIdentity();
+  const roleStyle = {
+    "--role-accent": config.accent,
+    "--role-accent-soft": config.accentSoft,
+    "--role-surface": config.accentSurface,
+    "--role-highlight": config.accentHighlight,
+  } as CSSProperties;
 
   useEffect(() => {
-    document.title = `${titles[location.pathname] ?? "Workspace"} | BriefReady`;
+    document.title = `${titles[location.pathname] ?? "Workspace"} | ${BRAND.name}`;
   }, [location.pathname]);
 
   useEffect(() => {
@@ -61,7 +72,10 @@ export function WorkspaceLayout() {
   }
 
   return (
-    <div className={`workspace-app${collapsed ? " sidebar-collapsed" : ""}`}>
+    <div
+      className={`workspace-app workspace-role-${role}${collapsed ? " sidebar-collapsed" : ""}`}
+      style={roleStyle}
+    >
       <a className="skip-link" href="#workspace-main">
         Skip to workspace content
       </a>
@@ -97,7 +111,7 @@ export function WorkspaceLayout() {
                   title={collapsed ? item.label : undefined}
                 >
                   <item.icon size={18} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span>{config.navigationLabels[item.href] ?? item.label}</span>
                 </NavLink>
               ))}
             </div>
@@ -135,6 +149,29 @@ export function WorkspaceLayout() {
                 <option value="system">System</option>
               </select>
             </label>
+            <label className="workspace-role-switcher">
+              <span className="sr-only">Change working identity</span>
+              <select
+                aria-label="Change working identity"
+                value={role}
+                onChange={(event) =>
+                  setRole(
+                    event.target.value as
+                      | "freelancer"
+                      | "developer"
+                      | "agency"
+                      | "client"
+                      | "general",
+                  )
+                }
+              >
+                <option value="freelancer">Freelancer</option>
+                <option value="developer">Developer</option>
+                <option value="agency">Agency</option>
+                <option value="client">Client</option>
+                <option value="general">General</option>
+              </select>
+            </label>
             <Link className="workspace-return" to="/">
               Return to Website
             </Link>
@@ -156,7 +193,19 @@ export function WorkspaceLayout() {
             }
           >
             <item.icon size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span>{item.label}</span>
+            <span>
+              {role === "client"
+                ? item.href === "/workspace"
+                  ? "Overview"
+                  : item.href === "/workspace/analyze"
+                    ? "My Request"
+                    : item.href === "/workspace/brief"
+                      ? "Summary"
+                      : item.href === "/workspace/deliverables"
+                        ? "Deliverables"
+                        : item.label
+                : item.label}
+            </span>
           </NavLink>
         ))}
         <button

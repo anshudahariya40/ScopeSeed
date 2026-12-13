@@ -369,6 +369,10 @@ h1 em {
   box-shadow: var(--shadow);
   padding: 20px 25px 0;
 }
+.transformation + .transformation {
+  margin-top: 12px;
+  padding-bottom: 5px;
+}
 .demo-caption {
   display: flex;
   align-items: center;
@@ -397,6 +401,162 @@ h1 em {
   grid-template-columns: 1.1fr 40px 1fr 40px 1fr;
   padding-block: 26px;
   align-items: stretch;
+}
+.quality-flow {
+  display: block;
+  padding-block: 26px;
+}
+.quality-input-panel {
+  width: 100%;
+  min-width: 0;
+  padding: 22px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.quality-input-panel .sheet-label {
+  margin-bottom: 14px;
+}
+.quality-field-label {
+  display: block;
+  margin: 14px 0 7px;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.quality-prompt-input {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+  padding: 12px;
+  resize: vertical;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+.quality-prompt-input:focus-visible,
+.quality-file-input:focus-visible,
+.quality-link-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.quality-help {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+.quality-help {
+  margin: 8px 0 18px;
+}
+.quality-disclosure {
+  margin: -8px 0 18px;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+.quality-source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.quality-source-option {
+  min-width: 0;
+}
+.quality-upload-control {
+  position: relative;
+  display: inline-flex;
+}
+.quality-upload-button {
+  min-height: 44px;
+  cursor: pointer;
+}
+.quality-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.quality-upload-control:focus-within .quality-upload-button {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.quality-link-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.quality-link-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+.quality-link-button {
+  min-height: 44px;
+  padding: 8px 15px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.quality-link-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+  box-shadow: none;
+}
+.quality-upload-message {
+  margin: 10px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.quality-upload-message.success {
+  color: var(--confirmed-fg);
+}
+.quality-upload-message.error {
+  color: var(--missing-fg);
+}
+.quality-link-list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.quality-link-list a {
+  color: var(--primary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.quality-submit-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.quality-submit-button {
+  min-width: 150px;
+}
+.quality-analysis-status {
+  align-self: center;
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 .sheet-label {
   display: flex;
@@ -1601,6 +1761,23 @@ mark {
     gap: 0;
     padding: 22px 0;
   }
+  .quality-flow {
+    padding-block: 22px;
+  }
+  .quality-source-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .quality-link-row {
+    flex-wrap: wrap;
+  }
+  .quality-transformation .demo-caption {
+    flex-wrap: wrap;
+  }
+  .quality-transformation .demo-caption > span:nth-child(2) {
+    display: block;
+    flex-basis: 100%;
+  }
   .request-sheet blockquote {
     font-size: 1.25rem;
   }
@@ -1855,6 +2032,9 @@ mark {
   }
   .transformation {
     padding-inline: 14px;
+  }
+  .quality-input-panel {
+    padding: 14px;
   }
   .request-sheet blockquote {
     font-size: 1.15rem;

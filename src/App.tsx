@@ -5,6 +5,7 @@ import { HowItWorks } from "./pages/HowItWorks";
 import { Examples } from "./pages/Examples";
 import { Download } from "./pages/Download";
 import { Help } from "./pages/Help";
+import { Report } from "./pages/Report";
 import { NotFound } from "./pages/NotFound";
 import { Welcome } from "./pages/Welcome";
 import { WorkspaceLayout } from "./layouts/WorkspaceLayout";
@@ -17,6 +18,7 @@ import { Deliverables } from "./pages/workspace/Deliverables";
 import { ClientQuestions } from "./pages/workspace/ClientQuestions";
 import { ReviewAndCopy } from "./pages/workspace/ReviewAndCopy";
 import { Settings } from "./pages/workspace/Settings";
+import { ChangeRequests } from "./pages/workspace/ChangeRequests";
 import { routes } from "./config/routes";
 
 export function App() {
@@ -33,6 +35,7 @@ export function App() {
         <Route path="questions" element={<ClientQuestions />} />
         <Route path="review" element={<ReviewAndCopy />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="changes" element={<ChangeRequests />} />
         <Route path="*" element={<WorkspaceUnavailable title="Page unavailable" feature="This workspace destination" />} />
       </Route>
       <Route element={<PublicLayout />}>
@@ -41,6 +44,7 @@ export function App() {
         <Route path={routes.examples.href} element={<Examples />} />
         <Route path={routes.download.href} element={<Download />} />
         <Route path={routes.help.href} element={<Help />} />
+        <Route path={routes.report.href} element={<Report />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

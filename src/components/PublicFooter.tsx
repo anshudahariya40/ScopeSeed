@@ -1,14 +1,15 @@
 import { Link } from "react-router-dom";
 import { Logo } from "./shared";
 import { routes } from "../config/routes";
+import { BRAND } from "../config/brand";
 export function PublicFooter() {
   return (
     <footer className="site-footer">
       <div className="container footer-top">
         <div>
           <Logo />
-          <p>Clarity before creation.</p>
-          <span className="small-note">A BriefReady project.</span>
+          <p>{BRAND.tagline}</p>
+          <span className="small-note">A {BRAND.name} project.</span>
         </div>
         <nav aria-label="Footer product navigation">
           <strong>Explore</strong>
@@ -29,7 +30,7 @@ export function PublicFooter() {
         </div>
       </div>
       <div className="container footer-bottom">
-        <span>© {new Date().getFullYear()} BriefReady</span>
+        <span>© {new Date().getFullYear()} {BRAND.name}</span>
         <span>Built for clearer conversations.</span>
       </div>
     </footer>

@@ -14,6 +14,7 @@ import { projectExamples, type ProjectExample } from "../../data/projectExamples
 import { useProject } from "../../context/ProjectContext";
 import { useWorkspacePreferences } from "../../context/PreferencesContext";
 import type { WorkingIdentity } from "../../types/preferences";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 import "../../styles/analyzer.css";
 
 const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
@@ -29,6 +30,7 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
 };
 
 export function RequestAnalyzer() {
+  const { config } = useWorkingIdentity();
   const { draftRequest, setDraftRequest, project } = useProject();
   const { preferences } = useWorkspacePreferences();
   const [validation, setValidation] = useState("");
@@ -149,6 +151,7 @@ export function RequestAnalyzer() {
         <span className="workspace-eyebrow">Request Analyzer</span>
         <h1>Understand before you build.</h1>
         <p>Turn your client's words into clear project requirements.</p>
+        <p className="role-page-guidance">{config.pageGuidance.analyze}</p>
       </div>
 
       <div className="analyzer-layout">
@@ -163,7 +166,7 @@ export function RequestAnalyzer() {
             ) : null}
           </div>
           <p id="request-help" className="request-help">
-            Include the original wording so BriefReady can identify requirements
+            Include the original wording so ScopeSeed can identify requirements
             and their source evidence.
           </p>
           <textarea
@@ -325,7 +328,7 @@ export function RequestAnalyzer() {
             </div>
           </div>
           <p className="review-guidance">
-            Findings still require human review. BriefReady should preserve exact
+            Findings still require human review. ScopeSeed should preserve exact
             source evidence and never present missing information as confirmed.
           </p>
         </aside>

@@ -5,6 +5,7 @@ export const routes = {
   examples: { href: "/examples", title: "Examples" },
   download: { href: "/download", title: "Download" },
   help: { href: "/help", title: "Help and Privacy" },
+  report: { href: "/report", title: "Prompt report" },
   privacy: { href: "/help#privacy" },
   start: { href: "/welcome", planned: "/welcome" },
   workspace: {

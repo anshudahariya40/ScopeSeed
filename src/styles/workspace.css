@@ -137,6 +137,34 @@
 .workspace-topbar-actions {
   gap: 10px;
 }
+.workspace-role-switcher select {
+  min-height: 44px;
+  max-width: 116px;
+  border: 1px solid color-mix(in srgb, var(--role-accent, var(--primary)) 45%, var(--border));
+  border-radius: 7px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--role-highlight, var(--secondary)) 48%, var(--surface)),
+      var(--surface)
+    );
+  padding: 0 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+.workspace-app {
+  --workspace-accent: var(--role-accent, #32b8ae);
+}
+.role-page-guidance {
+  max-width: 720px;
+  margin-top: 10px;
+  border-left: 3px solid var(--role-accent, var(--primary));
+  background: color-mix(in srgb, var(--role-highlight, var(--secondary)) 38%, var(--surface));
+  color: var(--body);
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
 .workspace-appearance {
   min-height: 44px;
   gap: 7px;
@@ -640,6 +668,9 @@
   }
 }
 @media (max-width: 389px) {
+  .workspace-role-switcher {
+    display: none;
+  }
   .workspace-page-context strong {
     display: none;
   }

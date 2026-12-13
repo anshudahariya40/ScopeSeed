@@ -1,4 +1,4 @@
-const CACHE_NAME = "briefready-shell-v1";
+const CACHE_NAME = "scopeseed-shell-v1";
 const SHELL = ["/", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -16,7 +16,9 @@ self.addEventListener("activate", (event) => {
         Promise.all(
           keys
             .filter(
-              (key) => key.startsWith("briefready-shell-") &&
+              (key) =>
+                (key.startsWith("scopeseed-shell-") ||
+                  key.startsWith("briefready-shell-")) &&
                 key !== CACHE_NAME,
             )
             .map((key) => caches.delete(key)),

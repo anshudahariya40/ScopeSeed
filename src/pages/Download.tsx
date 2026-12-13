@@ -35,19 +35,19 @@ const devices = [
 const platforms = [
   {
     name: "Windows",
-    text: "Open BriefReady in a current browser such as Edge, Chrome or Firefox. Bookmark the page for easy return. There is no EXE installer to download.",
+    text: "Open ScopeSeed in a current browser such as Edge, Chrome or Firefox. Bookmark the page for easy return. There is no EXE installer to download.",
   },
   {
     name: "macOS",
-    text: "Open BriefReady in a current browser such as Safari, Chrome or Firefox. Bookmark the page for later. There is no dedicated macOS installer.",
+    text: "Open ScopeSeed in a current browser such as Safari, Chrome or Firefox. Bookmark the page for later. There is no dedicated macOS installer.",
   },
   {
     name: "Android",
-    text: "Open the hosted BriefReady address in your mobile browser. If the browser exposes Install App or Add to Home Screen, use that control. No APK is available.",
+    text: "Open the hosted ScopeSeed address in your mobile browser. If the browser exposes Install App or Add to Home Screen, use that control. No APK is available.",
   },
   {
     name: "iPhone and iPad",
-    text: "Open BriefReady in Safari. If installation is supported, use Share, then Add to Home Screen. There is no App Store app.",
+    text: "Open ScopeSeed in Safari. If installation is supported, use Share, then Add to Home Screen. There is no App Store app.",
   },
 ];
 export function Download() {
@@ -56,7 +56,7 @@ export function Download() {
   const [selected, setSelected] = useState(0);
   const device = devices[selected];
   const Icon = device.Icon;
-  async function installBriefReady() {
+  async function installScopeSeed() {
     const result = await install();
     setInstallStatus(
       result === "accepted"
@@ -75,7 +75,7 @@ export function Download() {
           <em>Wherever you work.</em>
         </h1>
         <p>
-          Access BriefReady through a responsive experience designed for your
+          Access ScopeSeed through a responsive experience designed for your
           devices.
         </p>
         <Link className="button primary" to={routes.examples.href}>
@@ -83,7 +83,7 @@ export function Download() {
           Continue in Browser
         </Link>
         <span className="page-note">
-          Opens the interactive examples. The project workspace is coming soon.
+          Opens the interactive examples. Independent workspace tools are available separately.
         </span>
       </section>
       <section className="device-showcase">
@@ -142,7 +142,7 @@ export function Download() {
         <div>
           <p>
             A Progressive Web App (PWA) is a website that can offer app-like
-            installation when the site and browser support it. BriefReady now
+            installation when the site and browser support it. ScopeSeed now
             includes manifest, icon and production service worker support.
           </p>
           <ul className="plain-checklist">
@@ -159,9 +159,9 @@ export function Download() {
             </li>
           </ul>
           {!isInstalled && installAvailable ? (
-            <button className="button primary" type="button" onClick={installBriefReady}>
+            <button className="button primary" type="button" onClick={installScopeSeed}>
               <DownloadIcon size={19} aria-hidden="true" />
-              Install BriefReady
+              Install ScopeSeed
             </button>
           ) : null}
           {installStatus ? <p role="status">{installStatus}</p> : null}

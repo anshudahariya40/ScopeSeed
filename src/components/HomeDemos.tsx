@@ -1,19 +1,50 @@
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { findings, review, type Status } from "../data/homepageExamples";
+import { extractPdfText } from "../utils/extractPdfText";
+import { extractDocxText } from "../utils/extractDocxText";
+import { analyzePrompt } from "../utils/analyzePrompt";
+import {
+  createEmptyPromptAnalysis,
+  type PromptAnalysis,
+} from "../utils/promptReport";
+import { routes } from "../config/routes";
 import { StatusLabel, Tabs } from "./shared";
 
-export function RequestTransformation() {
+type SourceMessage = {
+  kind: "success" | "error";
+  text: string;
+};
+
+export function RequestTransformation({
+  id = "examples",
+  title = "Explore an example",
+  description = "One clothing website request. A clearer direction.",
+  variant = "example",
+  sampleNote = "Predefined sample · not live analysis",
+}: {
+  id?: string;
+  title?: string;
+  description?: string;
+  variant?: "example" | "quality";
+  sampleNote?: string;
+}) {
   const [selected, setSelected] = useState<Status>("confirmed");
   return (
-    <div className="transformation" id="examples" tabIndex={-1}>
+    <div
+      className={`transformation${variant === "quality" ? " quality-transformation" : ""}`}
+      id={id}
+      tabIndex={-1}
+    >
       <div className="demo-caption">
-        <span className="example-label">Explore an example</span>
-        <span>One clothing website request. A clearer direction.</span>
-        <span className="sample-note">
-          Predefined sample · not live analysis
-        </span>
+        <span className="example-label">{title}</span>
+        <span>{description}</span>
+        <span className="sample-note">{sampleNote}</span>
       </div>
-      <div className="transformation-flow">
+      {variant === "quality" ? (
+        <PromptInputPanel id={id} />
+      ) : (
+        <div className="transformation-flow">
         <article className="request-sheet">
           <div className="sheet-label">
             <span className="mini-icon" aria-hidden="true">
@@ -140,11 +171,298 @@ export function RequestTransformation() {
           </div>
           <div className="brief-exclusion">Excluded from scope: blog</div>
         </article>
-      </div>
+        </div>
+      )}
       <div className="demo-foot">
-        <span>From the client’s words to your next conversation.</span>
+        <span>
+          {variant === "quality"
+            ? "PDF and DOCX text are extracted locally. Links are saved as references only."
+            : "From the client’s words to your next conversation."}
+        </span>
         <a href="#outputs">Explore the project outputs</a>
       </div>
+    </div>
+  );
+}
+
+function PromptInputPanel({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const [requestText, setRequestText] = useState("");
+  const [sourceFileName, setSourceFileName] = useState<string | null>(null);
+  const [isReadingFile, setIsReadingFile] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState<SourceMessage | null>(
+    null,
+  );
+  const [linkValue, setLinkValue] = useState("");
+  const [references, setReferences] = useState<string[]>([]);
+  const [linkMessage, setLinkMessage] = useState<SourceMessage | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const fileName = file.name.toLocaleLowerCase();
+    const isPdf = file.type === "application/pdf" || fileName.endsWith(".pdf");
+    const isDocx =
+      file.type ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+      fileName.endsWith(".docx");
+    if (!isPdf && !isDocx) {
+      setUploadMessage({
+        kind: "error",
+        text: "Choose a PDF or DOCX file.",
+      });
+      input.value = "";
+      return;
+    }
+
+    setUploadMessage(null);
+    setIsReadingFile(true);
+    try {
+      let text: string;
+      let warnings: string[] = [];
+
+      if (isPdf) {
+        text = await extractPdfText(file);
+      } else {
+        const extracted = await extractDocxText(file);
+        text = extracted.text;
+        warnings = extracted.warnings;
+      }
+
+      if (!text.trim()) {
+        throw new Error(
+          isPdf
+            ? "No selectable text was found. Scanned or image-only PDFs are not supported."
+            : "No text was found in the DOCX file.",
+        );
+      }
+      setRequestText(text);
+      setSourceFileName(file.name);
+      const warningMessage = warnings.length
+        ? ` Import warnings: ${warnings.join(" ")}`
+        : "";
+      setUploadMessage({
+        kind: "success",
+        text: `Text extracted from ${file.name}.${warningMessage}`,
+      });
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : "Unknown file parsing error.";
+      setUploadMessage({
+        kind: "error",
+        text: `Could not read ${file.name}. ${detail}`,
+      });
+    } finally {
+      setIsReadingFile(false);
+      input.value = "";
+    }
+  }
+
+  function updateRequestText(value: string) {
+    setRequestText(value);
+    setUploadMessage(null);
+  }
+
+  function addLinkReference() {
+    let url: URL;
+    try {
+      url = new URL(linkValue.trim());
+    } catch {
+      setLinkMessage({
+        kind: "error",
+        text: "Enter a valid HTTPS link.",
+      });
+      return;
+    }
+
+    if (url.protocol !== "https:") {
+      setLinkMessage({
+        kind: "error",
+        text: "Only HTTPS links can be added.",
+      });
+      return;
+    }
+
+    setReferences((current) =>
+      current.includes(url.href) ? current : [...current, url.href],
+    );
+    setLinkValue("");
+    setLinkMessage({
+      kind: "success",
+      text: "Link saved as a reference. Page content is not fetched.",
+    });
+  }
+
+  async function submitReport() {
+    if (!requestText.trim() && references.length === 0) {
+      setUploadMessage({
+        kind: "error",
+        text: "Enter prompt text, upload a file, or add a link before submitting.",
+      });
+      return;
+    }
+
+    setUploadMessage(null);
+    setIsSubmitting(true);
+    try {
+      const analysis: PromptAnalysis = requestText.trim()
+        ? await analyzePrompt(requestText)
+        : createEmptyPromptAnalysis(requestText);
+      navigate(routes.report.href, {
+        state: { requestText, references, sourceFileName, analysis },
+      });
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : "An unexpected error occurred.";
+      setUploadMessage({
+        kind: "error",
+        text: `Could not analyze this prompt. ${detail}`,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const fileInputId = `${id}-source`;
+  const linkInputId = `${id}-link`;
+
+  return (
+    <div className="quality-flow">
+      <section
+        className="quality-input-panel"
+        aria-labelledby={`${id}-input-title`}
+        aria-busy={isReadingFile || isSubmitting}
+      >
+        <div className="sheet-label">
+          <span className="mini-icon" aria-hidden="true">
+            ≋
+          </span>
+          <h3 id={`${id}-input-title`}>Prompt and source input</h3>
+        </div>
+        <label className="quality-field-label" htmlFor={`${id}-prompt`}>
+          Write or paste your prompt
+        </label>
+        <textarea
+          id={`${id}-prompt`}
+          className="quality-prompt-input"
+          value={requestText}
+          onChange={(event) => updateRequestText(event.currentTarget.value)}
+          placeholder="Write or paste text here..."
+          rows={10}
+          disabled={isSubmitting}
+          aria-describedby={`${id}-prompt-help`}
+        />
+        <p id={`${id}-prompt-help`} className="quality-help">
+          PDF and DOCX text is extracted in your browser and placed here. For a
+          web page, paste its text or add the URL as a reference.
+        </p>
+        <p className="quality-disclosure">
+          Submitting sends prompt text, including extracted document text, to
+          Google Gemini for analysis; API use may incur charges. Saved URLs are
+          references only and are not fetched.
+        </p>
+        <div className="quality-source-grid">
+          <div className="quality-source-option">
+            <label className="quality-field-label" htmlFor={fileInputId}>
+              Upload a file
+            </label>
+            <div className="quality-upload-control">
+              <label
+                className="button secondary quality-upload-button"
+                htmlFor={fileInputId}
+              >
+                Upload PDF or DOCX
+              </label>
+              <input
+                id={fileInputId}
+                className="quality-file-input"
+                type="file"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={handleFileChange}
+                disabled={isReadingFile || isSubmitting}
+                aria-label="Upload a PDF or DOCX file"
+              />
+            </div>
+          </div>
+          <div className="quality-source-option">
+            <label className="quality-field-label" htmlFor={linkInputId}>
+              Add a web link
+            </label>
+            <div className="quality-link-row">
+              <input
+                id={linkInputId}
+                className="quality-link-input"
+                type="url"
+                value={linkValue}
+                disabled={isSubmitting}
+                onChange={(event) => {
+                  setLinkValue(event.currentTarget.value);
+                  setLinkMessage(null);
+                }}
+                placeholder="https://example.com"
+              />
+              <button
+                className="button secondary quality-link-button"
+                type="button"
+                onClick={addLinkReference}
+                disabled={!linkValue.trim() || isSubmitting}
+              >
+                Add link
+              </button>
+            </div>
+          </div>
+        </div>
+        {isReadingFile ? (
+          <p className="quality-upload-message" role="status">
+            Extracting file text in your browser…
+          </p>
+        ) : null}
+        {uploadMessage ? (
+          <p
+            className={`quality-upload-message ${uploadMessage.kind}`}
+            role={uploadMessage.kind === "error" ? "alert" : "status"}
+          >
+            {uploadMessage.text}
+          </p>
+        ) : null}
+        {linkMessage ? (
+          <p
+            className={`quality-upload-message ${linkMessage.kind}`}
+            role={linkMessage.kind === "error" ? "alert" : "status"}
+          >
+            {linkMessage.text}
+          </p>
+        ) : null}
+        {references.length ? (
+          <ul className="quality-link-list" aria-label="Saved links">
+            {references.map((reference) => (
+              <li key={reference}>
+                <a href={reference} target="_blank" rel="noopener noreferrer">
+                  {reference}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="quality-submit-row">
+          {isSubmitting ? (
+            <p className="quality-analysis-status" role="status">
+              Detailed Analysis is being done, Your Patience is impressive!
+            </p>
+          ) : null}
+          <button
+            className="button primary quality-submit-button"
+            type="button"
+            onClick={submitReport}
+            disabled={isReadingFile || isSubmitting}
+          >
+            {isSubmitting ? "Analyzing…" : "Submit"}
+          </button>
+        </div>
+      </section>
     </div>
   );
 }
@@ -356,7 +674,7 @@ export function DevicePreview({
       >
         <div className={`device-frame device-${selected}`}>
           <div className="device-top">
-            <span>BriefReady.</span>
+            <span>ScopeSeed.</span>
             <span>Example brief</span>
           </div>
           <div className="device-content">

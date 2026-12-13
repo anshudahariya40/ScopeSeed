@@ -306,8 +306,8 @@ function ProjectExplorer({ project }: { project: ProjectExample }) {
             marked. Client questions help you close the gaps.
           </p>
           <p className="small-note">
-            These outputs are examples. Editing and analyzing your own project
-            will be available in the planned workspace.
+            These outputs are predefined examples. The workspace also provides
+            editable demonstration documents; live analysis is not connected.
           </p>
         </div>
         <ExampleOutputs project={project} />

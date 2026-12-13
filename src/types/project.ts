@@ -92,3 +92,19 @@ export type HumanReviewItem =
   | "brief"
   | "deliverables"
   | "unresolved";
+
+export type ChangeRequestStatus =
+  | "pending-review"
+  | "accepted-for-inclusion"
+  | "needs-clarification"
+  | "not-included";
+
+export interface ChangeRequest {
+  id: string;
+  description: string;
+  reason: string;
+  timing: string;
+  status: ChangeRequestStatus;
+  origin: "client" | "professional";
+  createdInSession: true;
+}

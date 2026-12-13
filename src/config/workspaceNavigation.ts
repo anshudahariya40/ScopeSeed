@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   ListChecks,
   MessageCircleQuestion,
+  RefreshCcw,
   Settings,
   ArrowLeft,
   Plus,
@@ -32,6 +33,11 @@ export const workspaceNavigation: WorkspaceNavGroup[] = [
     items: [
       { label: "Overview", href: "/workspace", icon: LayoutDashboard },
       { label: "New Project", href: "/workspace/new", icon: Plus },
+      {
+        label: "Change Requests",
+        href: "/workspace/changes",
+        icon: RefreshCcw,
+      },
     ],
   },
   {

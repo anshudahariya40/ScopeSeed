@@ -10,20 +10,12 @@ import {
 } from "lucide-react";
 import { useWorkspacePreferences } from "../../context/PreferencesContext";
 import { useProject } from "../../context/ProjectContext";
-import {
-  generalIdentity,
-  workingIdentityByRole,
-} from "../../data/workingIdentities";
-import type { WorkingIdentity } from "../../types/preferences";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 export function WorkspaceOverview() {
   const { preferences } = useWorkspacePreferences();
+  const { config } = useWorkingIdentity();
   const { project } = useProject();
-  const roleConfig =
-    preferences.role === "general"
-      ? generalIdentity
-      : workingIdentityByRole.get(preferences.role as WorkingIdentity) ??
-        generalIdentity;
   const welcomeName = preferences.displayName.trim();
   const stageIndex = {
     request: 0,
@@ -32,34 +24,10 @@ export function WorkspaceOverview() {
     review: 3,
   };
   const accentStyle = {
-    "--workspace-accent": roleConfig.accent,
+    "--workspace-accent": config.accent,
   } as CSSProperties;
 
-  const shortcuts =
-    preferences.role === "developer"
-      ? [
-          { label: "Analyze a request", href: "/workspace/analyze" },
-          { label: "Review source evidence", href: "/workspace/requirements" },
-        ]
-      : preferences.role === "freelancer"
-        ? [
-            { label: "Clarify project scope", href: "/workspace/analyze" },
-            { label: "Prepare client questions", href: "/workspace/questions" },
-          ]
-        : preferences.role === "agency"
-          ? [
-              { label: "Review deliverables", href: "/workspace/deliverables" },
-              { label: "Set approval criteria", href: "/workspace/brief" },
-            ]
-          : preferences.role === "client"
-            ? [
-                { label: "Explain a project", href: "/workspace/analyze" },
-                { label: "Understand open decisions", href: "/workspace/requirements" },
-              ]
-            : [
-                { label: "Start a project", href: "/workspace/new" },
-                { label: "Explore examples", href: "/examples" },
-              ];
+  const shortcuts = config.shortcuts;
 
   return (
     <div className="workspace-overview" style={accentStyle}>
@@ -68,21 +36,21 @@ export function WorkspaceOverview() {
           <span className="workspace-eyebrow">
             {welcomeName
               ? `Welcome, ${welcomeName}`
-              : "Welcome to BriefReady"}
+              : "Welcome to ScopeSeed"}
           </span>
-          <h1 id="workspace-title">Make your next project clear.</h1>
-          <p>Start with a client message. Build with better understanding.</p>
+          <h1 id="workspace-title">{config.heading}</h1>
+          <p>{config.description}</p>
         </div>
         <Link className="workspace-new-button" to="/workspace/new">
           <FolderPlus size={19} aria-hidden="true" />
-          New Project
+          {config.primaryAction}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </section>
 
       <div className="workspace-guidance">
         <Sparkles size={17} aria-hidden="true" />
-        <p>{roleConfig.guidance}</p>
+        <p>{config.guidance}</p>
       </div>
 
       <section className="workspace-grid" aria-label="Workspace overview">
@@ -122,7 +90,7 @@ export function WorkspaceOverview() {
             </>
           ) : (
             <>
-              <p>Start a new project or explore an example.</p>
+              <p>{config.emptyState}</p>
               <div className="workspace-inline-actions">
                 <Link className="workspace-secondary-action" to="/workspace/new">
                   Start a project

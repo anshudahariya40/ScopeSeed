@@ -1,6 +1,6 @@
 {
-  "name": "BriefReady",
-  "short_name": "BriefReady",
+  "name": "ScopeSeed",
+  "short_name": "ScopeSeed",
   "description": "Turn unclear client requests into clear, actionable project briefs.",
   "id": "/",
   "start_url": "/",

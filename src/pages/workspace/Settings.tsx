@@ -68,10 +68,10 @@ export function Settings() {
     <div className="settings-page">
       <header className="settings-heading">
         <div>
-          <span className="workspace-eyebrow">BriefReady Anywhere</span>
+          <span className="workspace-eyebrow">ScopeSeed Anywhere</span>
           <h1>Your workspace. Your way.</h1>
           <p>
-            Personalize your experience and take BriefReady wherever you work.
+            Personalize your experience and take ScopeSeed wherever you work.
           </p>
         </div>
         <span className={isOnline ? "connectivity online" : "connectivity offline"}>
@@ -83,7 +83,7 @@ export function Settings() {
       {updateAvailable ? (
         <div className="settings-update" role="status">
           <div>
-            <strong>A new version of BriefReady is available.</strong>
+            <strong>A new version of ScopeSeed is available.</strong>
             <p>Reload only after any active project edits have been copied.</p>
           </div>
           <button type="button" onClick={applyUpdate}>
@@ -307,7 +307,7 @@ export function Settings() {
                   onClick={installApplication}
                 >
                   <Download size={17} aria-hidden="true" />
-                  Install BriefReady
+                  Install ScopeSeed
                 </button>
               ) : (
                 <div className="install-status">
@@ -368,7 +368,7 @@ export function Settings() {
               <dl className="about-list">
                 <div>
                   <dt>Application</dt>
-                  <dd>BriefReady</dd>
+                  <dd>ScopeSeed</dd>
                 </div>
                 <div>
                   <dt>Purpose</dt>

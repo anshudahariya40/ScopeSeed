@@ -48,7 +48,13 @@ export function Home() {
               </span>
             </div>
           </div>
-          <RequestTransformation />
+          <RequestTransformation id="examples-preview" />
+          <RequestTransformation
+            title="Quality Analysis:"
+            description="Check Quality & Consistency Of Your prompt"
+            variant="quality"
+            sampleNote="Text sent to Google Gemini · links aren't fetched"
+          />
           <div className="hero-bottom">
             <span>Made for the work before the work.</span>
             <span>
@@ -156,7 +162,7 @@ export function Home() {
           <p className="section-footnote">
             Explore the process in the{" "}
             <Link to={routes.how.href}>How It Works guide</Link>, then explore a
-            sample project. The project workspace is planned.
+            sample project. You can also open the independent workspace.
           </p>
         </div>
       </section>
@@ -189,7 +195,7 @@ export function Home() {
             <Link className="button primary" to={routes.start.href}>
               Start a real project
             </Link>
-            <p className="small-note">Project workspace coming soon.</p>
+            <p className="small-note">The workspace currently uses session-only frontend state.</p>
           </div>
           <OutputsPreview />
         </div>
@@ -220,23 +226,22 @@ export function Home() {
               eyebrow="A little more flexibility"
               title="Your workspace. Wherever you work."
             >
-              BriefReady is designed as a responsive browser-based application,
+              ScopeSeed is designed as a responsive browser-based application,
               for desktop, tablet and mobile.
             </Heading>
             <details className="installation">
               <summary>
                 Installation guidance{" "}
-                <span className="planned">Planned feature</span>
+                <span className="planned">Browser support</span>
               </summary>
               <p>
-                A Progressive Web App is planned. When installation is
-                available, supported desktop browsers will offer an install
-                option. On supported mobile browsers, you’ll be able to use “Add
-                to Home Screen”.
+                ScopeSeed includes PWA manifest and service worker resources.
+                When installation is available, supported browsers may offer an
+                install action or an “Add to Home Screen” option.
               </p>
               <p>
-                BriefReady is not currently installable. No App Store or Google
-                Play app is available.{" "}
+                Installation availability varies by browser and hosting context.
+                No App Store or Google Play app is available.{" "}
                 <Link to={routes.download.href}>
                   Explore device and browser guidance.
                 </Link>
@@ -280,10 +285,9 @@ export function Home() {
             </li>
           </ul>
           <p className="small-note">
-            The planned workspace will use browser-based, rule-driven analysis
-            with no required account. That analysis engine is not implemented on
-            this homepage. Only your appearance preference is stored for this
-            browser session.
+            The independent workspace supports personalization, evidence review,
+            editable briefs, deliverables, questions and final copying. Live
+            analysis is not connected yet.
           </p>
           <Link to={routes.help.href} className="text-link">
             Help & common questions
@@ -298,7 +302,7 @@ export function Home() {
             <summary>Is the example analyzing my request?</summary>
             <p>
               No. Every demonstration on this page uses predefined sample
-              content. Live request analysis belongs in the planned workspace.
+              content. Live request analysis is not connected to the workspace.
             </p>
           </details>
           <details>
@@ -309,11 +313,11 @@ export function Home() {
             </p>
           </details>
           <details>
-            <summary>Can I start a project or install BriefReady yet?</summary>
+            <summary>Can I start a project or install ScopeSeed yet?</summary>
             <p>
-              The public homepage is available. The independent project
-              workspace and Progressive Web App installation are planned next.
-              You can explore all examples here without an account.
+              The public website and independent project workspace are
+              available without an account. Install support depends on the
+              browser and hosting environment.
             </p>
           </details>
         </div>
@@ -333,9 +337,9 @@ export function Home() {
           </p>
           <Actions />
           <div className="availability" role="note">
-            <strong>Your project workspace is coming soon.</strong>
+            <strong>Your project workspace is available.</strong>
             <span>
-              For now, explore the example above to see how BriefReady will
+              For now, explore the example above to see how ScopeSeed will
               work.
             </span>
           </div>

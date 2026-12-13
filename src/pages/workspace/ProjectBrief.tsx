@@ -17,6 +17,7 @@ import type {
 } from "../../types/project";
 import { verifyEvidence } from "../../utils/evidenceVerification";
 import "../../styles/brief.css";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 const originLabels: Record<BriefOrigin, string> = {
   "source-confirmed": "Source-confirmed",
@@ -101,6 +102,8 @@ function makeDemoDraft(request: string): BriefDraft | null {
 }
 
 export function ProjectBrief() {
+  const { config, can } = useWorkingIdentity();
+  const canEditBrief = can("editProfessionalBrief");
   const {
     briefDraft,
     setBriefDraft,
@@ -295,6 +298,7 @@ export function ProjectBrief() {
           <span className="workspace-eyebrow">Predefined demonstration</span>
           <h1>Turn understanding into action.</h1>
           <p>Refine your project brief using reviewed requirements.</p>
+          <p className="role-page-guidance">{config.pageGuidance.brief}</p>
         </div>
         <div className="brief-status">
           <span>{briefDraft.userModified ? "Edited draft" : "Draft"}</span>
@@ -385,7 +389,7 @@ export function ProjectBrief() {
             ) : (
               <>
                 <h2 id="brief-document-title">{briefDraft.projectTitle}</h2>
-                <button
+                {canEditBrief ? <button
                   type="button"
                   onClick={() => {
                     setTitleText(briefDraft.projectTitle);
@@ -393,7 +397,7 @@ export function ProjectBrief() {
                   }}
                 >
                   Edit title
-                </button>
+                </button> : null}
               </>
             )}
           </div>
@@ -411,7 +415,7 @@ export function ProjectBrief() {
                     {originLabels[section.origin]}
                   </span>
                 </div>
-                {editingSection !== section.id ? (
+                {canEditBrief && editingSection !== section.id ? (
                   <div className="section-actions">
                     <button type="button" onClick={() => beginEdit(section)}>
                       Edit
@@ -439,7 +443,7 @@ export function ProjectBrief() {
                 ) : null}
               </header>
 
-              {editingSection === section.id ? (
+              {canEditBrief && editingSection === section.id ? (
                 <form className="section-editor" onSubmit={saveEdit}>
                   <label htmlFor={`edit-${section.id}`}>
                     Edit {section.title}

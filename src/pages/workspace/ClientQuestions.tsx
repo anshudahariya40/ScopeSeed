@@ -19,6 +19,7 @@ import type {
 } from "../../types/project";
 import { verifyEvidence } from "../../utils/evidenceVerification";
 import "../../styles/questions.css";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 type QuestionFilter =
   | "all"
@@ -57,6 +58,10 @@ function makeDemoQuestions(request: string): ClientQuestion[] {
 }
 
 export function ClientQuestions() {
+  const { config, can } = useWorkingIdentity();
+  const canCreateQuestions = can("createClarificationQuestions");
+  const canRecordProjectQuestion = can("recordProjectQuestion");
+  const canAnswerQuestions = can("answerClarificationQuestions");
   const {
     draftRequest,
     clientQuestions,
@@ -268,6 +273,7 @@ export function ClientQuestions() {
           <span className="workspace-eyebrow">Predefined demonstration</span>
           <h1>Ask the right questions before building.</h1>
           <p>Resolve uncertainty before committing to project scope.</p>
+          <p className="role-page-guidance">{config.pageGuidance.questions}</p>
         </div>
         <div className="questions-project">
           <span>Current project</span>
@@ -298,10 +304,10 @@ export function ClientQuestions() {
       </section>
 
       <div className="questions-toolbar">
-        <button type="button" onClick={openAdd}>
+        {(canCreateQuestions || canRecordProjectQuestion) ? <button type="button" onClick={openAdd}>
           <Plus size={16} aria-hidden="true" />
           Add Question
-        </button>
+        </button> : null}
         <button
           type="button"
           onClick={() =>
@@ -452,7 +458,7 @@ export function ClientQuestions() {
                     </p>
                   )}
 
-                  <label className="question-response">
+                  {canAnswerQuestions ? <label className="question-response">
                     Client response — recorded manually
                     <textarea
                       value={question.response}
@@ -472,9 +478,9 @@ export function ClientQuestions() {
                         });
                       }}
                     />
-                  </label>
+                  </label> : null}
 
-                  <div className="question-resolution">
+                  {canCreateQuestions ? <div className="question-resolution">
                     {question.resolution === "resolved" ? (
                       <button
                         type="button"
@@ -498,21 +504,29 @@ export function ClientQuestions() {
                         Mark Resolved
                       </button>
                     )}
-                  </div>
+                  </div> : null}
 
                   <div className="question-actions">
+                    {(canCreateQuestions || (question.origin === "user-added" && canRecordProjectQuestion)) ? (
                     <button type="button" onClick={() => setEditQuestion(question)}>
                       <Pencil size={15} aria-hidden="true" />
                       Edit
                     </button>
-                    {question.origin !== "generated" ||
-                    question.wording !== question.originalWording ? (
+                    ) : null}
+                    {(canCreateQuestions ||
+                      (question.origin === "user-added" &&
+                        canRecordProjectQuestion)) &&
+                    (question.origin !== "generated" ||
+                      question.wording !== question.originalWording) ? (
                       <button type="button" onClick={() => resetQuestion(question)}>
                         <RotateCcw size={15} aria-hidden="true" />
                         Reset
                       </button>
                     ) : null}
-                    {question.origin !== "generated" ? (
+                    {(canCreateQuestions ||
+                      (question.origin === "user-added" &&
+                        canRecordProjectQuestion)) &&
+                    question.origin !== "generated" ? (
                       <button type="button" onClick={() => setRemoveQuestion(question)}>
                         <Trash2 size={15} aria-hidden="true" />
                         Remove

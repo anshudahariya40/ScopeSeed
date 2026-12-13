@@ -10,6 +10,8 @@ import type {
   DeliverableItem,
   ClientQuestion,
   HumanReviewItem,
+  ChangeRequest,
+  ChangeRequestStatus,
   WorkspaceProject,
 } from "../types/project";
 
@@ -21,6 +23,7 @@ interface ProjectContextValue {
   deliverables: DeliverableItem[];
   clientQuestions: ClientQuestion[];
   humanReviewItems: Set<HumanReviewItem>;
+  changeRequests: ChangeRequest[];
   setProject: (project: WorkspaceProject | null) => void;
   clearProject: () => void;
   setDraftRequest: (request: string) => void;
@@ -38,6 +41,8 @@ interface ProjectContextValue {
   removeClientQuestion: (id: string) => void;
   toggleHumanReviewItem: (item: HumanReviewItem) => void;
   invalidateHumanReview: () => void;
+  addChangeRequest: (request: Omit<ChangeRequest, "id" | "createdInSession">) => void;
+  updateChangeRequestStatus: (id: string, status: ChangeRequest["status"]) => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -53,6 +58,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [clientQuestions, setClientQuestions] = useState<ClientQuestion[]>([]);
   const [humanReviewItems, setHumanReviewItems] =
     useState<Set<HumanReviewItem>>(new Set());
+  const [changeRequests, setChangeRequests] = useState<ChangeRequest[]>([]);
   const invalidateHumanReview = () =>
     setHumanReviewItems((current) => (current.size ? new Set() : current));
   const toggleHumanReviewItem = (item: HumanReviewItem) => {
@@ -79,14 +85,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     deliverables,
     clientQuestions,
     humanReviewItems,
+    changeRequests,
     setProject,
     clearProject: () => {
       setProject(null);
+      setDraftRequest("");
       setReviewedFindingIds(new Set());
       setBriefDraft(null);
       setDeliverables([]);
       setClientQuestions([]);
       setHumanReviewItems(new Set());
+      setChangeRequests([]);
     },
     setDraftRequest,
     toggleReviewedFinding,
@@ -172,6 +181,25 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     },
     toggleHumanReviewItem,
     invalidateHumanReview,
+    addChangeRequest: (
+      request: Omit<ChangeRequest, "id" | "createdInSession">,
+    ) => {
+      setChangeRequests((current) => [
+        ...current,
+        {
+          ...request,
+          id: `change-${current.length + 1}`,
+          createdInSession: true,
+        },
+      ]);
+    },
+    updateChangeRequestStatus: (id: string, status: ChangeRequestStatus) => {
+      setChangeRequests((current) =>
+        current.map((request) =>
+          request.id === id ? { ...request, status } : request,
+        ),
+      );
+    },
   };
   return (
     <ProjectContext.Provider value={value}>

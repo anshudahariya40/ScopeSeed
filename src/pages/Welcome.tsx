@@ -18,6 +18,7 @@ import {
 } from "../data/workingIdentities";
 import type { WorkingIdentity } from "../types/preferences";
 import { routes } from "../config/routes";
+import { BRAND } from "../config/brand";
 import "../styles/onboarding.css";
 
 const appearanceOptions = [
@@ -40,7 +41,7 @@ export function Welcome() {
   } = useWorkspacePreferences();
 
   useLayoutEffect(() => {
-    document.title = "Personalize your workspace | BriefReady";
+    document.title = `Personalize your workspace | ${BRAND.name}`;
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 

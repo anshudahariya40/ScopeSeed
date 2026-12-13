@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { PublicHeader } from "./PublicHeader";
 import { PublicFooter } from "./PublicFooter";
 import { routes } from "../config/routes";
+import { BRAND } from "../config/brand";
 
 export function PublicLayout() {
   const location = useLocation();
@@ -13,8 +14,9 @@ export function PublicLayout() {
       routes.examples,
       routes.download,
       routes.help,
+      routes.report,
     ].find((route) => route.href === location.pathname);
-    document.title = `${page?.title ?? "Page not found"} | BriefReady`;
+    document.title = `${page?.title ?? "Page not found"} | ${BRAND.name}`;
     const target = location.hash
       ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
       : document.querySelector<HTMLElement>("main h1");

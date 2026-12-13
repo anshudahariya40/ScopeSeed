@@ -29,7 +29,7 @@ export function Examples() {
         <h2>Your next step is a conversation.</h2>
         <p>
           Use the sample questions to understand how a brief takes shape. Your
-          own project workspace is still planned.
+          own project workspace is available for demonstration and editing.
         </p>
         <Link className="text-link" to={routes.how.href}>
           Understand the full workflow

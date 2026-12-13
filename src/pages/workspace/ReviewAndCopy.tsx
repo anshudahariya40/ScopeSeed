@@ -10,10 +10,12 @@ import { projectExamples } from "../../data/projectExamples";
 import { useProject } from "../../context/ProjectContext";
 import type { HumanReviewItem } from "../../types/project";
 import "../../styles/review.css";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 type Preview = "brief" | "deliverables" | "questions";
 
 export function ReviewAndCopy() {
+  const { config, can } = useWorkingIdentity();
   const {
     draftRequest,
     briefDraft,
@@ -208,7 +210,7 @@ export function ReviewAndCopy() {
 
   function formatPackage() {
     return [
-      "BRIEFREADY PROJECT PACKAGE — DRAFT",
+      "SCOPESEED PROJECT PACKAGE — DRAFT",
       "",
       formatBrief(),
       "",
@@ -217,6 +219,37 @@ export function ReviewAndCopy() {
       formatQuestions(false),
       "",
       "Human review does not constitute client approval.",
+    ].join("\n");
+  }
+
+  function formatClientSummary() {
+    return [
+      "SCOPESEED — CLIENT PROJECT SUMMARY",
+      "",
+      briefDraft?.projectTitle ?? example.title,
+      "",
+      "PROJECT PURPOSE",
+      briefDraft?.sections.find((section) => section.id === "overview")?.text ??
+        "To be confirmed.",
+      "",
+      "EXPECTED FUNCTIONALITY",
+      briefDraft?.sections.find((section) => section.id === "scope")?.text ??
+        "To be confirmed.",
+      "",
+      "UNRESOLVED DECISIONS",
+      ...example.findings
+        .filter((finding) => finding.status !== "confirmed")
+        .map((finding) => `- ${finding.title}: To be confirmed`),
+      "",
+      "RECORDED QUESTIONS",
+      ...activeQuestions
+        .filter((question) => question.response)
+        .map(
+          (question) =>
+            `- ${question.wording}\n  Recorded answer: ${question.response}`,
+        ),
+      "",
+      "Review reminder: This summary is a draft and has not been professionally approved.",
     ].join("\n");
   }
 
@@ -253,6 +286,7 @@ export function ReviewAndCopy() {
           <span className="workspace-eyebrow">Final clarity check</span>
           <h1>Review with confidence. Share with clarity.</h1>
           <p>Your project documentation, together in one focused review.</p>
+          <p className="role-page-guidance">{config.pageGuidance.review}</p>
         </div>
         <div className={`review-status ${humanReviewItems.size === 4 ? "complete" : ""}`}>
           <span>Document state</span>
@@ -337,10 +371,10 @@ export function ReviewAndCopy() {
                   <span>Current edited project brief</span>
                   <h2>{briefDraft?.projectTitle ?? example.title}</h2>
                 </div>
-                <Link to="/workspace/brief">
+                {can("editProfessionalBrief") ? <Link to="/workspace/brief">
                   <Pencil size={15} aria-hidden="true" />
                   Edit Project Brief
-                </Link>
+                </Link> : null}
               </div>
               {briefDraft ? (
                 briefDraft.sections.map((section) => (
@@ -365,10 +399,10 @@ export function ReviewAndCopy() {
                   <span>Current edited checklist</span>
                   <h2>Project deliverables</h2>
                 </div>
-                <Link to="/workspace/deliverables">
+                {can("editProfessionalDeliverables") ? <Link to="/workspace/deliverables">
                   <Pencil size={15} aria-hidden="true" />
                   Edit Deliverables
-                </Link>
+                </Link> : null}
               </div>
               <ul className="preview-deliverables">
                 {activeDeliverablesForDisplay.map((item) => (
@@ -400,10 +434,10 @@ export function ReviewAndCopy() {
                   <span>Current edited questions</span>
                   <h2>Client clarification questions</h2>
                 </div>
-                <Link to="/workspace/questions">
+                {can("createClarificationQuestions") ? <Link to="/workspace/questions">
                   <Pencil size={15} aria-hidden="true" />
                   Edit Client Questions
-                </Link>
+                </Link> : null}
               </div>
               <ol className="preview-questions">
                 {activeQuestions.map((question) => (
@@ -470,14 +504,14 @@ export function ReviewAndCopy() {
 
       <footer className="review-actions">
         <div>
-          <button type="button" onClick={() => copyText(formatBrief(), "Project brief")}>
+          {can("copyProfessionalPackage") ? <button type="button" onClick={() => copyText(formatBrief(), "Project brief")}>
             <Clipboard size={16} aria-hidden="true" />
             Copy Brief
-          </button>
-          <button type="button" onClick={() => copyText(formatDeliverables(), "Deliverables")}>
+          </button> : null}
+          {can("copyProfessionalPackage") ? <button type="button" onClick={() => copyText(formatDeliverables(), "Deliverables")}>
             <Clipboard size={16} aria-hidden="true" />
             Copy Deliverables
-          </button>
+          </button> : null}
           <button type="button" onClick={() => copyText(formatQuestions(true), "Open questions")}>
             <Clipboard size={16} aria-hidden="true" />
             Copy Open Questions
@@ -490,10 +524,21 @@ export function ReviewAndCopy() {
         <button
           type="button"
           className="copy-package"
-          onClick={() => copyText(formatPackage(), "Complete project package")}
+          onClick={() =>
+            copyText(
+              can("copyProfessionalPackage")
+                ? formatPackage()
+                : formatClientSummary(),
+              can("copyProfessionalPackage")
+                ? "Complete project package"
+                : "Client summary",
+            )
+          }
         >
           <Clipboard size={17} aria-hidden="true" />
-          Copy Complete Project Package
+          {can("copyProfessionalPackage")
+            ? "Copy Complete Project Package"
+            : "Copy Client Summary"}
         </button>
       </footer>
     </div>

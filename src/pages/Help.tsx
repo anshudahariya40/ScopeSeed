@@ -23,7 +23,7 @@ export function Help() {
           <em>help you?</em>
         </h1>
         <p>
-          Clear answers about requirements, examples and what BriefReady can do
+          Clear answers about requirements, examples and what ScopeSeed can do
           today.
         </p>
         <div className="help-search">
@@ -124,25 +124,24 @@ export function Help() {
         <span className="eyebrow">Get Started · availability</span>
         <h2>
           Your project workspace <br />
-          <em>is coming soon.</em>
+          <em>is available.</em>
         </h2>
         <p>
-          You can personalize a workspace and explore the application overview.
-          Analysis of your own requests and editable project outputs are not
-          available yet.
+          You can personalize a workspace and explore the complete frontend
+          workflow. Live analysis of your own requests is not connected yet.
         </p>
         <ol className="planned-journey">
           <li>
             <strong>Personalize your workspace</strong>
-            <span>Planned</span>
+            <span>Available</span>
           </li>
           <li>
             <strong>Open your workspace overview</strong>
-            <span>Planned</span>
+            <span>Available</span>
           </li>
           <li>
             <strong>Analyze a client request</strong>
-            <span>Planned</span>
+            <span>Integration boundary</span>
           </li>
         </ol>
         <div className="actions">

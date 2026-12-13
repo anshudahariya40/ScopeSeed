@@ -69,7 +69,7 @@ export function HowItWorks() {
               <em>words in view.</em>
             </h2>
             <p>
-              The planned workspace will let you paste a client message. That
+              The workspace lets you paste a client message. That
               original request becomes the source of evidence, so you can check
               every interpretation.
             </p>
@@ -190,8 +190,8 @@ export function HowItWorks() {
               <strong>To Be Confirmed & client questions</strong>
             </div>
             <p className="small-note">
-              The planned workspace will support editable project outputs. The
-              preview here is read-only.
+              The workspace supports editable project outputs. This public
+              preview remains read-only.
             </p>
           </div>
           <ExampleOutputs project={project} id="workflow-outputs" />

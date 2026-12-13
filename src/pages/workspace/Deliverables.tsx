@@ -16,6 +16,7 @@ import { useProject } from "../../context/ProjectContext";
 import type { DeliverableItem } from "../../types/project";
 import { verifyEvidence } from "../../utils/evidenceVerification";
 import "../../styles/deliverables.css";
+import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
 type Filter = "all" | "unchecked" | "checked" | "source" | "manual";
 
@@ -39,6 +40,8 @@ function makeDemoDeliverables(request: string): DeliverableItem[] {
 }
 
 export function Deliverables() {
+  const { config, can } = useWorkingIdentity();
+  const canEditDeliverables = can("editProfessionalDeliverables");
   const {
     draftRequest,
     deliverables,
@@ -242,6 +245,7 @@ export function Deliverables() {
           <span className="workspace-eyebrow">Predefined demonstration</span>
           <h1>Clear expectations. Actionable deliverables.</h1>
           <p>Organize what needs to be delivered and what still needs clarification.</p>
+          <p className="role-page-guidance">{config.pageGuidance.deliverables}</p>
         </div>
         <div className="deliverables-project">
           <span>Current project</span>
@@ -260,10 +264,10 @@ export function Deliverables() {
       </section>
 
       <div className="deliverables-toolbar">
-        <button type="button" onClick={openAdd}>
+        {canEditDeliverables ? <button type="button" onClick={openAdd}>
           <Plus size={16} aria-hidden="true" />
           Add Deliverable
-        </button>
+        </button> : null}
         <button
           type="button"
           onClick={() =>
@@ -341,6 +345,7 @@ export function Deliverables() {
                 <input
                   type="checkbox"
                   checked={item.checked}
+                  disabled={!canEditDeliverables}
                   onChange={() => toggleDeliverable(item.id)}
                 />
                 <span className="sr-only">Mark {item.title} checked</span>
@@ -365,7 +370,9 @@ export function Deliverables() {
                 ) : null}
               </div>
               <div className="deliverable-actions">
-                {item.origin !== "source-confirmed" ? (
+                {canEditDeliverables ? (
+                <>
+                {canEditDeliverables && item.origin !== "source-confirmed" ? (
                   <button type="button" onClick={() => setEditItem(item)}>
                     <Pencil size={15} aria-hidden="true" />
                     Edit
@@ -380,6 +387,8 @@ export function Deliverables() {
                   <button type="button" onClick={() => openEvidence(item)}>
                     View Source
                   </button>
+                ) : null}
+                </>
                 ) : null}
                 <button
                   type="button"
@@ -408,7 +417,7 @@ export function Deliverables() {
                     <Trash2 size={15} aria-hidden="true" />
                     Remove
                   </button>
-                ) : item.title !== item.originalTitle ||
+                ) : canEditDeliverables && item.title !== item.originalTitle ||
                   item.description !== item.originalDescription ? (
                   <button type="button" onClick={() => resetDeliverable(item.id)}>
                     <RotateCcw size={15} aria-hidden="true" />
