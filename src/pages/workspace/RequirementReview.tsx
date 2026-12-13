@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Clipboard,
+  Filter,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  projectExamples,
+  type Finding,
+  type ProjectExample,
+} from "../../data/projectExamples";
+import type { Status } from "../../data/homepageExamples";
+import { useProject } from "../../context/ProjectContext";
+import {
+  verifyEvidence,
+  type EvidenceVerification,
+} from "../../utils/evidenceVerification";
+import "../../styles/requirements.css";
+
+type ClassificationFilter = "all" | Status | "reviewed" | "not-reviewed";
+
+const classificationLabels: Record<Status, string> = {
+  confirmed: "Confirmed",
+  unclear: "Unclear",
+  missing: "Missing",
+};
+
+function evidenceLabel(evidence: EvidenceVerification) {
+  if (evidence.state === "verified") return "Exact evidence verified";
+  if (evidence.state === "ambiguous")
+    return "Evidence present, position ambiguous";
+  if (evidence.state === "mismatch")
+    return "Evidence does not match the original request";
+  if (evidence.state === "not-expected")
+    return "No evidence expected for missing decision";
+  return "Evidence unavailable";
+}
+
+function HighlightedRequest({
+  request,
+  finding,
+}: {
+  request: string;
+  finding: Finding;
+}) {
+  const evidence = verifyEvidence(request, finding);
+  if (evidence.state === "verified") {
+    const start = evidence.indices[0];
+    const end = start + (finding.quote?.length ?? 0);
+    return (
+      <p className="source-text">
+        {request.slice(0, start)}
+        <mark className={`source-highlight ${finding.status}`}>
+          {request.slice(start, end)}
+        </mark>
+        {request.slice(end)}
+      </p>
+    );
+  }
+  if (evidence.state === "ambiguous" && finding.quote) {
+    const parts: ReactNode[] = [];
+    let cursor = 0;
+    evidence.indices.forEach((start, index) => {
+      parts.push(request.slice(cursor, start));
+      parts.push(
+        <mark
+          className={`source-highlight ${finding.status}`}
+          key={`${start}-${index}`}
+        >
+          {finding.quote}
+        </mark>,
+      );
+      cursor = start + finding.quote!.length;
+    });
+    parts.push(request.slice(cursor));
+    return <p className="source-text">{parts}</p>;
+  }
+  return <p className="source-text">{request}</p>;
+}
+
+export function RequirementReview() {
+  const {
+    project,
+    draftRequest,
+    reviewedFindingIds,
+    toggleReviewedFinding,
+  } = useProject();
+  const matchingExample =
+    draftRequest
+      ? projectExamples.find((example) => example.request === draftRequest)
+      : undefined;
+  const result: ProjectExample =
+    matchingExample ??
+    projectExamples.find((example) => example.id === "website") ??
+    projectExamples[0];
+
+  const [filter, setFilter] =
+    useState<ClassificationFilter>("all");
+  const [reviewFilter, setReviewFilter] =
+    useState<"all" | "reviewed" | "not-reviewed">("all");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [clipboardStatus, setClipboardStatus] = useState("");
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const evidenceDialog = useRef<HTMLDialogElement>(null);
+  const sourceDialog = useRef<HTMLDialogElement>(null);
+  const selectedTrigger = useRef<HTMLButtonElement | null>(null);
+  const sourceTrigger = useRef<HTMLButtonElement | null>(null);
+
+  const selectedFinding =
+    result.findings.find((finding) => finding.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (selectedFinding) evidenceDialog.current?.showModal();
+  }, [selectedFinding]);
+
+  useEffect(() => {
+    if (sourceOpen) sourceDialog.current?.showModal();
+  }, [sourceOpen]);
+
+  const counts = {
+    confirmed: result.findings.filter(
+      (finding) => finding.status === "confirmed",
+    ).length,
+    unclear: result.findings.filter(
+      (finding) => finding.status === "unclear",
+    ).length,
+    missing: result.findings.filter(
+      (finding) => finding.status === "missing",
+    ).length,
+  };
+
+  const visibleFindings = result.findings.filter((finding) => {
+    const classificationMatches =
+      filter === "all" ||
+      (filter === "confirmed" && finding.status === "confirmed") ||
+      (filter === "unclear" && finding.status === "unclear") ||
+      (filter === "missing" && finding.status === "missing") ||
+      (filter === "reviewed" && reviewedFindingIds.has(finding.id)) ||
+      (filter === "not-reviewed" && !reviewedFindingIds.has(finding.id));
+    const reviewMatches =
+      reviewFilter === "all" ||
+      (reviewFilter === "reviewed" && reviewedFindingIds.has(finding.id)) ||
+      (reviewFilter === "not-reviewed" &&
+        !reviewedFindingIds.has(finding.id));
+    const haystack = [
+      finding.title,
+      finding.explanation,
+      finding.quote ?? "",
+      finding.question,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return (
+      classificationMatches &&
+      reviewMatches &&
+      haystack.includes(search.trim().toLowerCase())
+    );
+  });
+
+  function closeEvidence() {
+    evidenceDialog.current?.close();
+    setSelectedId(null);
+    requestAnimationFrame(() => selectedTrigger.current?.focus());
+  }
+
+  function closeSource() {
+    sourceDialog.current?.close();
+    setSourceOpen(false);
+    requestAnimationFrame(() => sourceTrigger.current?.focus());
+  }
+
+  async function copyOriginalRequest() {
+    setClipboardStatus("");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Unsupported");
+      await navigator.clipboard.writeText(result.request);
+      setClipboardStatus("Original request copied.");
+    } catch {
+      setClipboardStatus(
+        "Clipboard access is unavailable. Select the text in the original request dialog and copy it manually.",
+      );
+    }
+  }
+
+  function clearFilters() {
+    setFilter("all");
+    setReviewFilter("all");
+    setSearch("");
+  }
+
+  const reviewProgress =
+    result.findings.length === 0
+      ? 0
+      : Math.round(
+          (reviewedFindingIds.size / result.findings.length) * 100,
+        );
+
+  return (
+    <div className="requirement-review">
+      <ol className="requirements-workflow" aria-label="Project workflow">
+        {["Request", "Requirements", "Brief", "Review"].map((stage) => (
+          <li
+            key={stage}
+            className={stage === "Requirements" ? "current" : ""}
+            aria-current={stage === "Requirements" ? "step" : undefined}
+          >
+            {stage}
+          </li>
+        ))}
+      </ol>
+
+      <header className="requirements-heading">
+        <div>
+          <span className="workspace-eyebrow">Evidence lens</span>
+          <h1>Understand everything. Assume nothing.</h1>
+          <p>
+            Review your client's requirements and verify the original wording
+            before preparing your project brief.
+          </p>
+        </div>
+        <div className="heading-actions">
+          <button
+            ref={sourceTrigger}
+            type="button"
+            onClick={() => setSourceOpen(true)}
+          >
+            View Original Request
+          </button>
+          <Link to="/workspace/analyze">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to Request
+          </Link>
+        </div>
+      </header>
+
+      <div className="demo-result-note" role="note">
+        <AlertCircle size={17} aria-hidden="true" />
+        <p>
+          <strong>Predefined demonstration.</strong>{" "}
+          {project
+            ? "No live analysis result is connected to this workspace."
+            : "This review uses bundled example findings, not a user's project."}
+        </p>
+      </div>
+
+      <section className="requirement-summary" aria-label="Requirement summary">
+        <button
+          type="button"
+          className={filter === "all" ? "active" : ""}
+          aria-pressed={filter === "all"}
+          onClick={() => setFilter("all")}
+        >
+          <span>All</span>
+          <strong>{result.findings.length}</strong>
+        </button>
+        {(["confirmed", "unclear", "missing"] as const).map((status) => (
+          <button
+            type="button"
+            key={status}
+            className={`summary-${status}${filter === status ? " active" : ""}`}
+            aria-pressed={filter === status}
+            onClick={() => setFilter(status)}
+          >
+            <span>{classificationLabels[status]}</span>
+            <strong>{counts[status]}</strong>
+          </button>
+        ))}
+      </section>
+
+      <div className="requirement-tools">
+        <label className="requirement-search">
+          <Search size={17} aria-hidden="true" />
+          <span className="sr-only">Search requirements</span>
+          <input
+            type="search"
+            value={search}
+            placeholder="Search requirements"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <label className="review-filter">
+          <Filter size={16} aria-hidden="true" />
+          <span className="sr-only">Filter review state</span>
+          <select
+            value={reviewFilter}
+            onChange={(event) =>
+              setReviewFilter(
+                event.target.value as "all" | "reviewed" | "not-reviewed",
+              )
+            }
+          >
+            <option value="all">All review states</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="not-reviewed">Not reviewed</option>
+          </select>
+        </label>
+        <button className="clear-filters" type="button" onClick={clearFilters}>
+          Clear Filters
+        </button>
+      </div>
+
+      <div className="review-progress" aria-label="Review progress">
+        <span>
+          {reviewedFindingIds.size} of {result.findings.length} findings marked
+          reviewed
+        </span>
+        <strong>{reviewProgress}%</strong>
+      </div>
+
+      <section className="requirement-list" aria-label="Requirement findings">
+        {visibleFindings.length === 0 ? (
+          <div className="requirement-empty">
+            <h2>No requirements match your current filters.</h2>
+            <button type="button" onClick={clearFilters}>
+              Clear Filters
+            </button>
+          </div>
+        ) : (
+          visibleFindings.map((finding) => {
+            const evidence = verifyEvidence(result.request, finding);
+            const isReviewed = reviewedFindingIds.has(finding.id);
+            return (
+              <article className={`requirement-row ${finding.status}`} key={finding.id}>
+                <div className="requirement-status">
+                  <span aria-hidden="true">
+                    {finding.status === "confirmed"
+                      ? "✓"
+                      : finding.status === "unclear"
+                        ? "?"
+                        : "−"}
+                  </span>
+                </div>
+                <div className="requirement-main">
+                  <div className="requirement-title-line">
+                    <h2>{finding.title}</h2>
+                    {finding.exclusion ? (
+                      <span className="exclusion-label">Explicit exclusion · Out of scope</span>
+                    ) : null}
+                  </div>
+                  <p>{finding.explanation}</p>
+                  <div className="requirement-meta">
+                    <span>{classificationLabels[finding.status]}</span>
+                    <span>{evidenceLabel(evidence)}</span>
+                    <span>{isReviewed ? "Reviewed" : "Not reviewed"}</span>
+                  </div>
+                </div>
+                <div className="requirement-actions">
+                  <button
+                    type="button"
+                    onClick={() => toggleReviewedFinding(finding.id)}
+                  >
+                    {isReviewed ? (
+                      <>
+                        <Undo2 size={15} aria-hidden="true" />
+                        Undo Review
+                      </>
+                    ) : (
+                      <>
+                        <Check size={15} aria-hidden="true" />
+                        Mark Reviewed
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      selectedTrigger.current =
+                        event.currentTarget as HTMLButtonElement;
+                      setSelectedId(finding.id);
+                    }}
+                  >
+                    View Details
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </section>
+
+      <footer className="requirements-next">
+        <Link className="workspace-secondary-action" to="/workspace/analyze">
+          <ArrowLeft size={16} aria-hidden="true" />
+          Back to Request
+        </Link>
+        <Link className="workspace-new-button" to="/workspace/brief">
+          Continue to Project Brief
+          <ArrowRight size={17} aria-hidden="true" />
+        </Link>
+      </footer>
+
+      <dialog
+        ref={evidenceDialog}
+        className="evidence-dialog"
+        aria-labelledby="evidence-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeEvidence();
+        }}
+      >
+        {selectedFinding ? (
+          <div className="evidence-sheet">
+            <header>
+              <div>
+                <span className={`evidence-status ${selectedFinding.status}`}>
+                  {classificationLabels[selectedFinding.status]}
+                </span>
+                <h2 id="evidence-title">{selectedFinding.title}</h2>
+              </div>
+              <button type="button" aria-label="Close evidence" onClick={closeEvidence}>
+                <X size={19} aria-hidden="true" />
+              </button>
+            </header>
+            <div className="evidence-scroll">
+              <span className="evidence-label">Original client request</span>
+              <HighlightedRequest
+                request={result.request}
+                finding={selectedFinding}
+              />
+              <div className="verification-state">
+                {evidenceLabel(verifyEvidence(result.request, selectedFinding))}
+              </div>
+              <section>
+                <h3>Classification explanation</h3>
+                <p>{selectedFinding.explanation}</p>
+              </section>
+              {selectedFinding.status !== "confirmed" ? (
+                <section>
+                  <h3>
+                    {selectedFinding.status === "missing"
+                      ? "Clarification question"
+                      : "Relevant next question"}
+                  </h3>
+                  {selectedFinding.question ? (
+                    <p>{selectedFinding.question}</p>
+                  ) : (
+                    <p>No clarification question was supplied by the analysis result.</p>
+                  )}
+                </section>
+              ) : null}
+            </div>
+            <footer>
+              <button type="button" onClick={closeEvidence}>
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleReviewedFinding(selectedFinding.id)}
+              >
+                {reviewedFindingIds.has(selectedFinding.id) ? (
+                  <>
+                    <Undo2 size={16} aria-hidden="true" />
+                    Undo Review
+                  </>
+                ) : (
+                  <>
+                    <Check size={16} aria-hidden="true" />
+                    Mark Reviewed
+                  </>
+                )}
+              </button>
+            </footer>
+          </div>
+        ) : null}
+      </dialog>
+
+      <dialog
+        ref={sourceDialog}
+        className="source-dialog"
+        aria-labelledby="source-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeSource();
+        }}
+      >
+        <div className="source-sheet">
+          <header>
+            <div>
+              <span className="workspace-eyebrow">Exact source</span>
+              <h2 id="source-title">Original client request</h2>
+            </div>
+            <button type="button" aria-label="Close original request" onClick={closeSource}>
+              <X size={19} aria-hidden="true" />
+            </button>
+          </header>
+          <textarea readOnly value={result.request} aria-label="Original client request text" />
+          <p className="clipboard-status" role="status">
+            {clipboardStatus}
+          </p>
+          <footer>
+            <button type="button" onClick={closeSource}>Close</button>
+            <button type="button" onClick={copyOriginalRequest}>
+              <Clipboard size={16} aria-hidden="true" />
+              Copy Original Request
+            </button>
+          </footer>
+        </div>
+      </dialog>
+    </div>
+  );
+}

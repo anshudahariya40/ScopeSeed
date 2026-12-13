@@ -1,0 +1,48 @@
+import { Route, Routes } from "react-router-dom";
+import { PublicLayout } from "./components/PublicLayout";
+import { Home } from "./pages/Home";
+import { HowItWorks } from "./pages/HowItWorks";
+import { Examples } from "./pages/Examples";
+import { Download } from "./pages/Download";
+import { Help } from "./pages/Help";
+import { NotFound } from "./pages/NotFound";
+import { Welcome } from "./pages/Welcome";
+import { WorkspaceLayout } from "./layouts/WorkspaceLayout";
+import { WorkspaceOverview } from "./pages/workspace/WorkspaceOverview";
+import { WorkspaceUnavailable } from "./pages/workspace/WorkspaceUnavailable";
+import { RequestAnalyzer } from "./pages/workspace/RequestAnalyzer";
+import { RequirementReview } from "./pages/workspace/RequirementReview";
+import { ProjectBrief } from "./pages/workspace/ProjectBrief";
+import { Deliverables } from "./pages/workspace/Deliverables";
+import { ClientQuestions } from "./pages/workspace/ClientQuestions";
+import { ReviewAndCopy } from "./pages/workspace/ReviewAndCopy";
+import { Settings } from "./pages/workspace/Settings";
+import { routes } from "./config/routes";
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/welcome" element={<Welcome />} />
+      <Route path="/workspace" element={<WorkspaceLayout />}>
+        <Route index element={<WorkspaceOverview />} />
+        <Route path="new" element={<RequestAnalyzer />} />
+        <Route path="analyze" element={<RequestAnalyzer />} />
+        <Route path="requirements" element={<RequirementReview />} />
+        <Route path="brief" element={<ProjectBrief />} />
+        <Route path="deliverables" element={<Deliverables />} />
+        <Route path="questions" element={<ClientQuestions />} />
+        <Route path="review" element={<ReviewAndCopy />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="*" element={<WorkspaceUnavailable title="Page unavailable" feature="This workspace destination" />} />
+      </Route>
+      <Route element={<PublicLayout />}>
+        <Route path={routes.home.href} element={<Home />} />
+        <Route path={routes.how.href} element={<HowItWorks />} />
+        <Route path={routes.examples.href} element={<Examples />} />
+        <Route path={routes.download.href} element={<Download />} />
+        <Route path={routes.help.href} element={<Help />} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}

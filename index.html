@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F7FAFC" />
+    <meta
+      name="description"
+      content="Turn unclear client requests into clear, actionable project briefs. BriefReady brings clarity before creation."
+    />
+    <title>BriefReady — Clarity before creation.</title>
+    <script>
+      (() => {
+        let t = "system";
+        try {
+          t = sessionStorage.getItem("briefready-appearance") || t;
+        } catch {}
+        if (!["light", "dark", "system"].includes(t)) t = "system";
+        document.documentElement.dataset.theme =
+          t === "system"
+            ? matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"
+            : t;
+      })();
+    </script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

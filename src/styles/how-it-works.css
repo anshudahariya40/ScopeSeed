@@ -1,0 +1,218 @@
+.how-page .page-intro {
+  border-bottom: 1px solid var(--border);
+}
+.workflow-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+  margin-top: 35px;
+}
+.workflow-index a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.workflow-index a:hover {
+  text-decoration: underline;
+}
+.workflow-editorial {
+  padding-block: 60px;
+}
+.workflow-chapter {
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 85px;
+  padding-block: 0 65px;
+  margin-bottom: 55px;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 115px;
+}
+.workflow-chapter:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.workflow-chapter > * {
+  min-width: 0;
+}
+.chapter-caption {
+  border-left: 2px solid var(--primary);
+  padding-left: 25px;
+  align-self: start;
+}
+.chapter-caption h2 {
+  font-size: clamp(2rem, 3vw, 3rem);
+}
+.chapter-caption h2 em {
+  color: var(--primary);
+}
+.chapter-caption p {
+  margin-top: 22px;
+}
+.workflow-source {
+  background:
+    radial-gradient(ellipse at 100% 100%, var(--hero-glow), transparent 75%),
+    var(--secondary);
+  padding: 35px;
+  border-radius: var(--radius);
+}
+.workflow-source blockquote {
+  font-family: var(--font-editorial);
+  font-size: clamp(1.4rem, 2.2vw, 1.8rem);
+  line-height: 1.85;
+  margin-top: 25px;
+}
+.workflow-source p {
+  border-top: 1px solid var(--border);
+  margin-top: 25px;
+  padding-top: 20px;
+  font-size: 0.9rem;
+}
+.workflow-review .filter-bar > button {
+  padding: 7px 10px;
+}
+.classification-definition {
+  margin: 20px 0;
+  font-size: 1rem;
+  min-height: 55px;
+}
+.workflow-findings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 25px;
+}
+.workflow-findings button {
+  font-size: 0.85rem;
+  border: 1px solid var(--muted);
+  border-radius: 5px;
+  background: var(--surface);
+  padding: 8px 13px;
+  text-align: left;
+}
+.workflow-findings button[aria-pressed="true"] {
+  background: var(--secondary);
+  border-color: var(--primary);
+  box-shadow: inset 0 -3px var(--primary);
+}
+.workflow-evidence {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 28px;
+  border-radius: 8px;
+}
+.workflow-evidence .eyebrow {
+  margin-bottom: 14px;
+}
+.workflow-evidence h3 {
+  font-size: 1.15rem;
+  margin-bottom: 16px;
+}
+.workflow-evidence blockquote {
+  font-family: var(--font-editorial);
+  font-size: 1.5rem;
+  color: var(--primary);
+  margin-bottom: 16px;
+}
+.workflow-evidence p {
+  font-size: 0.95rem;
+}
+.evidence-action {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 20px;
+}
+.evidence-action strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.transformation-key {
+  margin-top: 25px;
+  border-block: 1px solid var(--border);
+  padding-block: 18px;
+  font-size: 0.85rem;
+}
+.transformation-key span,
+.transformation-key strong {
+  display: block;
+}
+.transformation-key span {
+  color: var(--body);
+}
+.transformation-key strong {
+  color: var(--primary);
+  margin-bottom: 15px;
+  border-left: 2px solid var(--primary);
+  padding-left: 12px;
+}
+.transformation-key strong:last-child {
+  margin-bottom: 0;
+}
+.human-review-band {
+  background: var(--secondary);
+  border-block: 1px solid var(--border);
+  padding-block: 55px;
+}
+.human-review-inner {
+  display: grid;
+  grid-template-columns: 50px 1fr auto;
+  gap: 30px;
+  align-items: start;
+}
+.human-review-inner > svg {
+  color: var(--primary);
+}
+.human-review-inner h2 {
+  font-size: clamp(2rem, 3.5vw, 3rem);
+}
+.human-review-inner p {
+  margin-top: 22px;
+  max-width: 660px;
+}
+.human-review-inner .button {
+  align-self: center;
+}
+@media (max-width: 1000px) {
+  .workflow-chapter {
+    gap: 35px;
+    grid-template-columns: 0.85fr 1.15fr;
+  }
+  .human-review-inner {
+    grid-template-columns: 40px 1fr;
+  }
+  .human-review-inner .button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (max-width: 767px) {
+  .workflow-editorial {
+    padding-block: 35px;
+  }
+  .workflow-chapter {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-bottom: 40px;
+    margin-bottom: 40px;
+  }
+  .workflow-source {
+    padding: 25px;
+  }
+  .workflow-index {
+    gap: 12px 22px;
+  }
+  .workflow-evidence {
+    padding: 22px;
+  }
+  .human-review-inner {
+    grid-template-columns: 1fr;
+  }
+  .human-review-inner .button {
+    grid-column: auto;
+  }
+}

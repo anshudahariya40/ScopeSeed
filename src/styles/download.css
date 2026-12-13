@@ -1,0 +1,122 @@
+.download-page .page-intro {
+  max-width: 1000px;
+  text-align: center;
+}
+.download-page .page-intro > p {
+  margin-inline: auto;
+}
+.device-showcase {
+  background:
+    radial-gradient(ellipse at 80% 50%, var(--hero-glow), transparent 65%),
+    var(--secondary);
+  border-block: 1px solid var(--border);
+  padding-block: 60px;
+}
+.device-showcase-inner {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  align-items: center;
+  gap: 95px;
+}
+.device-showcase-inner > * {
+  min-width: 0;
+}
+.device-description > svg {
+  color: var(--primary);
+  margin-bottom: 25px;
+}
+.device-description h2 {
+  font-size: clamp(2rem, 3.4vw, 3.1rem);
+}
+.device-description p {
+  margin-top: 22px;
+}
+.device-description .device-usage-note {
+  font-size: 0.9rem;
+  border-left: 2px solid var(--primary);
+  padding-left: 18px;
+}
+.device-showcase .device-demo {
+  width: 100%;
+}
+.device-showcase .device-demo > [role="tabpanel"] {
+  min-height: 370px;
+}
+.platform-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 90px;
+  padding-block: 75px;
+}
+.platform-section > * {
+  min-width: 0;
+}
+.platform-intro p {
+  margin-top: 22px;
+}
+.platform-guides details {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.platform-guides details:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.platform-guides summary {
+  cursor: pointer;
+  font-size: 1.15rem;
+  align-content: center;
+  padding-block: 12px;
+  font-weight: 600;
+}
+.platform-guides p {
+  padding: 12px 0 20px;
+}
+.installation-status {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 90px;
+  padding-block: 50px 70px;
+  border-top: 1px solid var(--border);
+}
+.installation-status > * {
+  min-width: 0;
+}
+.installation-status h2 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
+}
+.installation-status h2 em {
+  color: var(--primary);
+}
+.installation-status .plain-checklist {
+  margin-block: 24px;
+}
+@media (max-width: 1000px) {
+  .device-showcase-inner,
+  .platform-section,
+  .installation-status {
+    gap: 40px;
+  }
+}
+@media (max-width: 767px) {
+  .device-showcase {
+    padding-block: 40px;
+  }
+  .device-showcase-inner,
+  .platform-section,
+  .installation-status {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .platform-section {
+    padding-block: 45px;
+  }
+  .installation-status {
+    padding-block: 35px 50px;
+  }
+  .download-page .page-intro {
+    text-align: left;
+  }
+  .download-page .page-intro .button {
+    width: 100%;
+  }
+}
