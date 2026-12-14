@@ -1,4 +1,5 @@
 export const GEMINI_MODEL = "gemini-4-hydrogen";
+const geminiRequestTimeoutMs = 120_000;
 
 const analystPrompt = `You are ScopeSeed, a developer turning a user request into a build-ready
 project brief. Analyze the request, identify the requirements, and ask the
@@ -536,10 +537,16 @@ export async function analyzePromptWithGemini(
             schema: analysisOutputSchema,
           },
         }),
-        signal: AbortSignal.timeout(60000),
+        signal: AbortSignal.timeout(geminiRequestTimeoutMs),
       },
     );
-  } catch {
+  } catch (error) {
+    if (error?.name === "TimeoutError") {
+      throw new AnalysisError(
+        "Gemini analysis timed out after 2 minutes. Please try again.",
+        504,
+      );
+    }
     throw new AnalysisError(
       "Could not reach the Gemini API. Check the network and try again.",
       502,

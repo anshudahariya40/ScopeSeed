@@ -266,3 +266,21 @@ test("provider request errors include safe details but redact the API key", asyn
     },
   );
 });
+
+test("Gemini request timeouts return an explicit timeout error", async () => {
+  await assert.rejects(
+    analyzePromptWithGemini(input, {
+      apiKey: "test-key-not-a-secret",
+      fetchImpl: async () => {
+        const error = new Error("The request timed out.");
+        error.name = "TimeoutError";
+        throw error;
+      },
+    }),
+    (error) => {
+      assert.match(error.message, /timed out after 2 minutes/u);
+      assert.equal(error.statusCode, 504);
+      return true;
+    },
+  );
+});

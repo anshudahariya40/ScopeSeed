@@ -39,7 +39,7 @@ export function RequestTransformation({
       <div className="demo-caption">
         <span className="example-label">{title}</span>
         <span>{description}</span>
-        <span className="sample-note">{sampleNote}</span>
+        {sampleNote ? <span className="sample-note">{sampleNote}</span> : null}
       </div>
       {variant === "quality" ? (
         <PromptInputPanel id={id} />

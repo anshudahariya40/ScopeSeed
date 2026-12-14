@@ -64,7 +64,7 @@ export function Home() {
             title="Quality Analysis:"
             description="Check Quality & Consistency Of Your prompt"
             variant="quality"
-            sampleNote="Text sent to Google Gemini · links aren't fetched"
+            sampleNote=""
           />
           <div className="hero-bottom">
             <span>Made for the work before the work.</span>

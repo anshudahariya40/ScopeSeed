@@ -7,7 +7,6 @@ import {
   isPromptAnalysis,
   type AnalysisHighlight,
   type ClarificationAnswer,
-  type Deliverable,
   type Evidence,
   type FindingCategory,
   type PromptAnalysis,
@@ -335,14 +334,6 @@ function AnalysisReport({
     );
   }
 
-  function selectLinkedItem(
-    key: string,
-    findingIds: string[],
-    questionIds: string[] = [],
-  ) {
-    selectItem(key, linkedFindingIds(data.analysis, findingIds, questionIds));
-  }
-
   const confirmedItems = visibleFindings.filter(
     (finding) => finding.category === "confirmed",
   );
@@ -496,155 +487,7 @@ function AnalysisReport({
         />
       </div>
 
-      <section
-        className="report-content-panel"
-        aria-labelledby={`${idPrefix}-brief-title`}
-      >
-        <h3 id={`${idPrefix}-brief-title`}>Build brief</h3>
-        {data.analysis.brief.length ? (
-          <ul className="report-brief-list">
-            {data.analysis.brief.map((item, index) => {
-              const key = `brief:${index}`;
-              return (
-                <li key={`${item.label}-${index}`}>
-                  <button
-                    className={`report-brief-item${selectedKey === key ? " selected" : ""}`}
-                    type="button"
-                    aria-pressed={selectedKey === key}
-                    onClick={() =>
-                      selectLinkedItem(key, item.finding_ids, item.question_ids)
-                    }
-                  >
-                    <strong>{item.label}</strong>
-                    <span>{item.value}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="report-empty-message">
-            No brief fields were needed for this request.
-          </p>
-        )}
-      </section>
-
-      <section
-        className="report-content-panel"
-        aria-labelledby={`${idPrefix}-deliverables-title`}
-      >
-        <h3 id={`${idPrefix}-deliverables-title`}>Deliverables and checks</h3>
-        {data.analysis.deliverables.length ? (
-          <div className="report-deliverable-list">
-            {data.analysis.deliverables.map((item, index) => (
-              <DeliverableCard
-                key={`${item.title}-${index}`}
-                item={item}
-                index={index}
-                selectedKey={selectedKey}
-                onSelect={selectLinkedItem}
-              />
-            ))}
-          </div>
-        ) : (
-          <p className="report-empty-message">
-            No deliverables were identified in the request.
-          </p>
-        )}
-      </section>
-
-      <section
-        className="report-content-panel"
-        aria-labelledby={`${idPrefix}-defaults-title`}
-      >
-        <h3 id={`${idPrefix}-defaults-title`}>Developer defaults</h3>
-        {data.analysis.developer_defaults.length ? (
-          <ul className="report-default-list">
-            {data.analysis.developer_defaults.map((item, index) => (
-              <li key={`${item.decision}-${index}`}>
-                <strong>{item.decision}</strong>
-                <span>{item.default}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="report-empty-message">
-            No developer defaults were needed.
-          </p>
-        )}
-      </section>
     </section>
-  );
-}
-
-function DeliverableCard({
-  item,
-  index,
-  selectedKey,
-  onSelect,
-}: {
-  item: Deliverable;
-  index: number;
-  selectedKey: string | null;
-  onSelect: (
-    key: string,
-    findingIds: string[],
-    questionIds?: string[],
-  ) => void;
-}) {
-  const key = `deliverable:${index}`;
-  return (
-    <article
-      className={`report-deliverable${selectedKey === key ? " selected" : ""}`}
-    >
-      <div className="report-deliverable-heading">
-        <button
-          className="report-linked-title"
-          type="button"
-          aria-pressed={selectedKey === key}
-          onClick={() => onSelect(key, item.finding_ids)}
-        >
-          <strong>{item.title}</strong>
-          <span>{item.detail}</span>
-        </button>
-        <span className={`report-item-status ${item.status.toLowerCase().replaceAll(" ", "-")}`}>
-          {item.status}
-        </span>
-      </div>
-      <h4>Acceptance criteria</h4>
-      <ul className="report-criteria-list">
-        {item.acceptance_criteria.map((criterion, criterionIndex) => {
-          const criterionKey = `criterion:${index}:${criterionIndex}`;
-          return (
-            <li
-              className={
-                selectedKey === criterionKey ? "report-criterion selected" : "report-criterion"
-              }
-              key={`${criterion.check}-${criterionIndex}`}
-            >
-              <button
-                type="button"
-                aria-pressed={selectedKey === criterionKey}
-                onClick={() =>
-                  onSelect(
-                    criterionKey,
-                    criterion.finding_ids,
-                    criterion.question_ids,
-                  )
-                }
-              >
-                <span>{criterion.check}</span>
-                <span
-                  className={`report-item-status ${criterion.status.toLowerCase().replaceAll(" ", "-")}`}
-                >
-                  {criterion.status}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </article>
   );
 }
 
