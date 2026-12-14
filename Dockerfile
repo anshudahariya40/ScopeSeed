@@ -21,7 +21,9 @@ CMD ["node", "server/index.mjs"]
 
 FROM nginx:alpine AS web
 
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/nginx.conf /etc/nginx/default.conf.template
+COPY docker/nginx-entrypoint.sh /usr/local/bin/nginx-entrypoint.sh
 COPY --from=frontend-build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/nginx-entrypoint.sh"]

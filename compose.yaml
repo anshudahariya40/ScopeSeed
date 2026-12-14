@@ -4,7 +4,7 @@ services:
       context: .
       target: api
     environment:
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your environment}
       HOST: 0.0.0.0
       ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
     expose:

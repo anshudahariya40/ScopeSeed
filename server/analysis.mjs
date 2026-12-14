@@ -497,7 +497,7 @@ export async function analyzePromptWithGemini(
 ) {
   if (!apiKey) {
     throw new AnalysisError(
-      "Gemini API is not configured. Add a newly issued GEMINI_API_KEY to .env and restart the app.",
+      "Gemini API is not configured. Set GEMINI_API_KEY in the server environment and restart the app.",
       503,
     );
   }

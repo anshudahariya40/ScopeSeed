@@ -13,21 +13,26 @@ Developed by Team CodeEncoders for the Project Brief Review hackathon challenge.
 npm ci
 ```
 
-Copy `.env.example` to `.env`, add a newly issued Google Gemini API key as
-`GEMINI_API_KEY`, and start the app:
+Set `GEMINI_API_KEY` in your Windows user environment variables, then open a
+new terminal. A local `.env` file is optional if you prefer that for
+development. For hosted deployments, set the key in the API service's
+environment settings. Start the app:
 
 ```sh
 npm start
 ```
 
 The local Node API and Vite frontend start together. Use the URL printed by
-Vite. The API key stays in `.env` and is read only by the server; do not put it
-in frontend code or commit it.
+Vite. The API key is read only by the server; do not put it in frontend code
+or commit it.
 
 ## Run with Docker Compose
 
-Install Docker Desktop and make sure `.env` contains a newly issued
-`GEMINI_API_KEY`. From the repository root, start the complete app with:
+Install Docker Desktop and set `GEMINI_API_KEY` in your Windows user
+environment variables, then open a new terminal. A local `.env` file is
+optional. Nginx reads the container's DNS resolver at startup, so the API
+service can resolve in Docker and hosted container environments. From the
+repository root, start the complete app with:
 
 ```sh
 docker compose up --build
@@ -41,8 +46,9 @@ down`.
 For a public deployment, set `APP_ORIGIN` in `.env` to the exact public origin,
 such as `https://your-domain.example`. Set `APP_PORT` to the host port used by
 your reverse proxy if it is not `8080`. Terminate HTTPS at your hosting
-platform or reverse proxy. Keep `.env` private; the key is passed to the API
-container at runtime and is not included in the Docker image.
+platform or reverse proxy. Set these values in your environment or optional
+`.env` file. The key is passed to the API container at runtime and is not
+included in the Docker image.
 
 ## Available checks
 
