@@ -7,9 +7,12 @@ if [ -z "$dns_resolver" ]; then
   exit 1
 fi
 
-export NGINX_DNS_RESOLVER="$dns_resolver"
-envsubst '${NGINX_DNS_RESOLVER}' \
-  < /etc/nginx/default.conf.template \
-  > /etc/nginx/conf.d/default.conf
+printf 'Using Nginx DNS resolver: %s\n' "$dns_resolver"
+awk -v resolver="$dns_resolver" '
+  {
+    gsub(/\$\{NGINX_DNS_RESOLVER\}/, resolver)
+    print
+  }
+' /etc/nginx/default.conf.template > /etc/nginx/conf.d/default.conf
 
 exec /docker-entrypoint.sh "$@"
