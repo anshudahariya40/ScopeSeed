@@ -28,3 +28,11 @@ COPY --from=frontend-build /app/dist /usr/share/nginx/html
 EXPOSE 80
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/nginx-entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]
+
+# Default image for hosts that deploy a single container, including Render.
+FROM api AS production
+ENV SERVE_STATIC=true
+ENV PORT=10000
+COPY --from=frontend-build /app/dist ./dist
+EXPOSE 10000
+CMD ["node", "server/index.mjs"]

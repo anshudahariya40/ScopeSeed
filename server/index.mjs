@@ -1,15 +1,16 @@
 import { createServer } from "node:http";
+import { serveStatic } from "./static.mjs";
 import {
   AnalysisError,
   analyzePromptWithGemini,
   GEMINI_MODEL,
 } from "./analysis.mjs";
 
-const port = 3001;
+const port = Number(process.env.PORT ?? 3001);
 const maxBodyBytes = 200_000;
 const maxPromptLength = 50_000;
 const allowedOrigin =
-  process.env.ALLOWED_ORIGIN ?? "http://127.0.0.1:5173";
+  process.env.ALLOWED_ORIGIN || process.env.RENDER_EXTERNAL_URL || "http://127.0.0.1:5173";
 const host = process.env.HOST ?? "127.0.0.1";
 
 class RequestError extends Error {
@@ -53,6 +54,9 @@ const server = createServer(async (request, response) => {
   }
 
   if (request.url !== "/api/analyze") {
+    if (process.env.SERVE_STATIC === "true" && await serveStatic(request, response)) {
+      return;
+    }
     sendJson(response, 404, { error: "Not found." });
     return;
   }
@@ -115,5 +119,5 @@ server.on("error", (error) => {
 });
 
 server.listen(port, host, () => {
-  console.info(`Local Gemini analysis API listening on ${host}:${port}`);
+  console.info(`Gemini analysis API listening on ${host}:${server.address().port}`);
 });

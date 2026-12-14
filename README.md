@@ -50,6 +50,18 @@ platform or reverse proxy. Set these values in your environment or optional
 `.env` file. The key is passed to the API container at runtime and is not
 included in the Docker image.
 
+## Deploy on Render
+
+The default Docker image runs the frontend and analysis API together in one
+Node service. Deploy the root `Dockerfile` with Docker Command left blank.
+Set `GEMINI_API_KEY` in the Render service's environment and use `/health` as
+the health check path. The server listens on Render's `PORT` on `0.0.0.0`.
+The allowed origin defaults to `RENDER_EXTERNAL_URL`; for a custom domain,
+set `ALLOWED_ORIGIN` to its exact HTTPS origin (without a trailing slash).
+
+The `web` and `api` Docker build targets remain available for Docker Compose.
+The `web` target alone requires a separate API reachable at `api:3001`.
+
 ## Available checks
 
 ```sh
