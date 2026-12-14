@@ -27,3 +27,4 @@ COPY --from=frontend-build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/nginx-entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

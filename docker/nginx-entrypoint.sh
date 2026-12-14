@@ -15,4 +15,9 @@ awk -v resolver="$dns_resolver" '
   }
 ' /etc/nginx/default.conf.template > /etc/nginx/conf.d/default.conf
 
+if [ "$#" -eq 0 ]; then
+  echo "No startup command supplied; starting Nginx in the foreground."
+  set -- nginx -g 'daemon off;'
+fi
+
 exec /docker-entrypoint.sh "$@"
