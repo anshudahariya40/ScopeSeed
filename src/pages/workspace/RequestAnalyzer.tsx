@@ -1,3 +1,4 @@
+import { useWorkspaceMode } from "../../context/WorkspaceModeContext";
 import {
   useEffect,
   useRef,
@@ -24,8 +25,11 @@ import { useWorkspacePreferences } from "../../context/PreferencesContext";
 import type { WorkingIdentity } from "../../types/preferences";
 import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 import { routes } from "../../config/routes";
-import { analyzePrompt } from "../../utils/analyzePrompt";
+import { analyzeGuestRequest, GuestAllowanceUsed } from "../../utils/guestAnalysis";
+import { GuestRegistrationDialog } from "../../components/GuestRegistrationDialog";
 import { extractPdfText } from "../../utils/extractPdfText";
+import { extractDocxText } from "../../utils/extractDocxText";
+import { workspaceAnswers } from "../../utils/workspaceAnswers";
 import "../../styles/analyzer.css";
 
 const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
@@ -42,9 +46,16 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
 
 export function RequestAnalyzer() {
   const navigate = useNavigate();
+  const { mode } = useWorkspaceMode();
+  const guestDialog = useRef<HTMLDialogElement>(null);
+  const analysisPending = useRef(false);
+  const analysisTrigger = useRef<HTMLElement | null>(null);
   const { config } = useWorkingIdentity();
-  const { draftRequest, setDraftRequest, project } = useProject();
+  const { draftRequest, setDraftRequest, project, clarificationAnswers, analysisResult, clientQuestions, requestDetails, setRequestDetails, importAnalysis, updateBriefProjectTitle, setProject } = useProject();
   const { preferences } = useWorkspacePreferences();
+  const freelancer = preferences.role === "freelancer";
+  const sampleLocked = freelancer && Boolean(mode);
+  const [reference, setReference] = useState("");
   const [validation, setValidation] = useState("");
   const [status, setStatus] = useState("");
   const [clipboardStatus, setClipboardStatus] = useState("");
@@ -62,9 +73,7 @@ export function RequestAnalyzer() {
     if (pendingExample) replaceDialog.current?.showModal();
   }, [pendingExample]);
 
-  useEffect(() => {
-    if (!draftRequest && project) setDraftRequest(project.originalRequest);
-  }, [draftRequest, project, setDraftRequest]);
+
 
   const characterCount = draftRequest.length;
   const wordCount = draftRequest.trim()
@@ -87,25 +96,25 @@ export function RequestAnalyzer() {
     const file = input.files?.[0];
     if (!file) return;
 
-    if (
-      file.type !== "application/pdf" &&
-      !file.name.toLocaleLowerCase().endsWith(".pdf")
-    ) {
-      setValidation("Choose a PDF file.");
+    const docx = freelancer && file.name.toLowerCase().endsWith(".docx");
+    if (!docx && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setValidation(freelancer ? "Choose a PDF or DOCX file." : "Choose a PDF file.");
       input.value = "";
       return;
     }
 
     setValidation("");
     setStatus("");
+    if (freelancer && file.size > 10 * 1024 * 1024) { setValidation("Choose a document under 10 MB."); input.value = ""; return; }
     setIsReadingFile(true);
     try {
-      const text = await extractPdfText(file);
+      const text = docx ? (await extractDocxText(file)).text : await extractPdfText(file);
       if (!text.trim()) {
         throw new Error(
           "No selectable text was found. Scanned or image-only PDFs are not supported.",
         );
       }
+      if (freelancer && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the current request with this document? Existing analyzed outputs remain until you analyze again.")) return;
       setDraftRequest(text);
       setSourceFileName(file.name);
       setClipboardStatus(`Text extracted from ${file.name}.`);
@@ -124,6 +133,7 @@ export function RequestAnalyzer() {
     try {
       if (!navigator.clipboard?.readText) throw new Error("Unsupported");
       const text = await navigator.clipboard.readText();
+      if (freelancer && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the request text with clipboard contents?")) return;
       updateRequest(text);
       setClipboardStatus("Request pasted from your clipboard.");
     } catch {
@@ -162,6 +172,7 @@ export function RequestAnalyzer() {
 
   function clearRequest() {
     if (!draftRequest && !project) return;
+    if (freelancer && !window.confirm("Clear the request text? Existing analyzed outputs remain available.")) return;
     setDraftRequest("");
     setSourceFileName(null);
     setValidation("");
@@ -170,6 +181,16 @@ export function RequestAnalyzer() {
   }
 
   async function runAnalysis() {
+    if (freelancer && reference.trim()) { setValidation("Add the reference URL or clear it before continuing."); return; }
+    if (mode) {
+      if (freelancer && requestDetails.title.trim()) {
+        updateBriefProjectTitle(requestDetails.title.trim());
+        if (project) setProject({ ...project, title: requestDetails.title.trim() });
+      }
+      navigate(routes.workspace.requirements); return;
+    }
+    if (analysisPending.current || isReadingFile) return;
+    analysisTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!draftRequest.trim()) {
       setValidation("Enter a client request before continuing.");
       setStatus("");
@@ -177,25 +198,32 @@ export function RequestAnalyzer() {
     }
     setValidation("");
     setStatus("");
+    if (freelancer && requestDetails.clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestDetails.clientEmail)) { setValidation("Enter a valid client email or leave it blank."); return; }
+    if (freelancer && project && !window.confirm("Analyze again? On success, the new analysis replaces workspace edits and resets human review. Cancel to keep the current work.")) return;
+    analysisPending.current = true;
     setIsSubmitting(true);
     try {
-      const analysis = await analyzePrompt(draftRequest);
+      const answers = analysisResult?.request === draftRequest ? (freelancer ? workspaceAnswers(clarificationAnswers, clientQuestions) : clarificationAnswers) : [];
+      const analysis = await analyzeGuestRequest(draftRequest, answers);
+      if (freelancer) { importAnalysis(analysis, answers, [], requestDetails); navigate(routes.workspace.requirements); return; }
       navigate(routes.report.href, {
         state: {
           requestText: draftRequest,
           references: [],
           sourceFileName,
-          clarificationAnswers: [],
+          clarificationAnswers: answers,
           analysis,
         },
       });
     } catch (error) {
+      if (error instanceof GuestAllowanceUsed) { guestDialog.current?.showModal(); return; }
       setStatus(
         error instanceof Error
           ? error.message
           : "An unexpected error occurred while analyzing this request.",
       );
     } finally {
+      analysisPending.current = false;
       setIsSubmitting(false);
     }
   }
@@ -207,6 +235,8 @@ export function RequestAnalyzer() {
 
   return (
     <div className="request-analyzer">
+      <GuestRegistrationDialog dialogRef={guestDialog} onClose={() => { guestDialog.current?.close(); analysisTrigger.current?.focus(); }} />
+      {mode && <p className="request-help" role="note">Sample workspace: the analysis action opens the bundled findings. Your text is not sent to an API.</p>}
       <ol className="analyzer-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage, index) => (
           <li
@@ -234,6 +264,12 @@ export function RequestAnalyzer() {
           noValidate
           aria-busy={isReadingFile || isSubmitting}
         >
+          {freelancer && <fieldset className="freelancer-details" disabled={isSubmitting || isReadingFile}>
+            <legend>Project details — optional, not sent for analysis</legend>
+            <label>Project title<input maxLength={120} value={requestDetails.title} onChange={e => setRequestDetails({ ...requestDetails, title: e.target.value })} /></label>
+            <label>Client name<input maxLength={100} value={requestDetails.clientName} onChange={e => setRequestDetails({ ...requestDetails, clientName: e.target.value })} /></label>
+            <label>Client email<input type="email" maxLength={254} value={requestDetails.clientEmail} onChange={e => setRequestDetails({ ...requestDetails, clientEmail: e.target.value })} /></label>
+          </fieldset>}
           <div className="composer-label-row">
             <label htmlFor="original-request">Original client request</label>
             {requestChangedFromProject ? (
@@ -257,11 +293,12 @@ export function RequestAnalyzer() {
             aria-describedby={`request-help request-counts${
               validation ? " request-error" : ""
             }${status ? " analysis-status" : ""}`}
+            readOnly={sampleLocked}
             onChange={(event) => updateRequest(event.target.value)}
             disabled={isReadingFile || isSubmitting}
           />
           {sourceFileName ? (
-            <p className="request-file-name">Loaded PDF: {sourceFileName}</p>
+            <p className="request-file-name">Loaded document: {sourceFileName}</p>
           ) : null}
 
           {validation ? (
@@ -277,22 +314,22 @@ export function RequestAnalyzer() {
                 id="request-pdf-upload"
                 className="analyzer-file-input"
                 type="file"
-                accept=".pdf,application/pdf"
+                accept={freelancer ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".pdf,application/pdf"}
                 onChange={handlePdfChange}
-                disabled={isReadingFile || isSubmitting}
-                aria-label="Upload a PDF"
+                disabled={isReadingFile || isSubmitting || sampleLocked}
+                aria-label={freelancer ? "Upload a PDF or DOCX" : "Upload a PDF"}
               />
               <label
                 className="composer-upload-button"
                 htmlFor="request-pdf-upload"
               >
                 <Upload size={16} aria-hidden="true" />
-                Upload PDF
+                {freelancer ? "Upload PDF or DOCX" : "Upload PDF"}
               </label>
               <button
                 type="button"
                 onClick={pasteFromClipboard}
-                disabled={isReadingFile || isSubmitting}
+                disabled={isReadingFile || isSubmitting || sampleLocked}
               >
                 <Clipboard size={16} aria-hidden="true" />
                 Paste from Clipboard
@@ -303,7 +340,7 @@ export function RequestAnalyzer() {
                 aria-expanded={examplesOpen}
                 aria-controls="example-request-selector"
                 onClick={() => setExamplesOpen(!examplesOpen)}
-                disabled={isReadingFile || isSubmitting}
+                disabled={isReadingFile || isSubmitting || sampleLocked}
               >
                 <FileText size={16} aria-hidden="true" />
                 Try an Example
@@ -311,7 +348,7 @@ export function RequestAnalyzer() {
               <button
                 type="button"
                 onClick={clearRequest}
-                disabled={!draftRequest || isReadingFile || isSubmitting}
+                disabled={!draftRequest || isReadingFile || isSubmitting || sampleLocked}
               >
                 <Eraser size={16} aria-hidden="true" />
                 Clear
@@ -323,6 +360,15 @@ export function RequestAnalyzer() {
             </div>
           </div>
 
+          {freelancer && <section className="freelancer-references" aria-label="Project references"><div><label>Reference URL<input type="url" value={reference} disabled={isSubmitting} placeholder="https://example.com" onChange={e => setReference(e.target.value)} /></label>
+            <button type="button" className="workspace-secondary-action" disabled={!reference.trim() || isSubmitting} onClick={() => {
+              try { const url = new URL(reference.trim()); if (!["http:", "https:"].includes(url.protocol)) throw new Error();
+                setRequestDetails({ ...requestDetails, references: [...new Set([...requestDetails.references, url.href])] }); setReference(""); setValidation("");
+              } catch { setValidation("Enter a complete http or https reference URL."); }
+            }}>Add reference</button></div>
+            <p className="request-help">References stay in this tab and your package. Pages are not fetched; paste relevant text into the request.</p>
+            <ul>{requestDetails.references.map(url => <li key={url}>{url}<button type="button" disabled={isSubmitting} aria-label={`Remove reference ${url}`} onClick={() => setRequestDetails({ ...requestDetails, references: requestDetails.references.filter(item => item !== url) })}>Remove</button></li>)}</ul>
+          </section>}
           {clipboardStatus ? (
             <p className="clipboard-status" role="status">
               {clipboardStatus}
@@ -397,7 +443,7 @@ export function RequestAnalyzer() {
           </div>
           {isReadingFile ? (
             <p className="clipboard-status" role="status">
-              Extracting PDF text in your browser…
+              Extracting document text in your browser…
             </p>
           ) : null}
           {isSubmitting ? (

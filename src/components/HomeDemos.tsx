@@ -1,9 +1,10 @@
-import { useState, type ChangeEvent } from "react";
+import { GuestRegistrationDialog } from "./GuestRegistrationDialog";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { findings, review, type Status } from "../data/homepageExamples";
 import { extractPdfText } from "../utils/extractPdfText";
 import { extractDocxText } from "../utils/extractDocxText";
-import { analyzePrompt } from "../utils/analyzePrompt";
+import { analyzeGuestRequest, GuestAllowanceUsed } from "../utils/guestAnalysis";
 import {
   createEmptyPromptAnalysis,
   type PromptAnalysis,
@@ -185,18 +186,43 @@ export function RequestTransformation({
   );
 }
 
+type PromptDraft = { requestText: string; references: string[]; sourceFileName: string | null; linkValue: string };
+const promptDraftKey = "scopeseed-home-prompt-draft";
+function readPromptDraft(): PromptDraft {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(promptDraftKey) ?? "null");
+    if (value && typeof value.requestText === "string" && Array.isArray(value.references) &&
+        value.references.every((item: unknown) => typeof item === "string" && item.startsWith("https://")) &&
+        (value.sourceFileName === null || typeof value.sourceFileName === "string") && typeof value.linkValue === "string") return value;
+  } catch { /* Draft persistence is optional. */ }
+  return { requestText: "", references: [], sourceFileName: null, linkValue: "" };
+}
+
 function PromptInputPanel({ id }: { id: string }) {
   const navigate = useNavigate();
-  const [requestText, setRequestText] = useState("");
-  const [sourceFileName, setSourceFileName] = useState<string | null>(null);
+  const [savedDraft] = useState(readPromptDraft);
+  const [requestText, setRequestText] = useState(savedDraft.requestText);
+  const [sourceFileName, setSourceFileName] = useState<string | null>(savedDraft.sourceFileName);
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [uploadMessage, setUploadMessage] = useState<SourceMessage | null>(
     null,
   );
-  const [linkValue, setLinkValue] = useState("");
-  const [references, setReferences] = useState<string[]>([]);
+  const [linkValue, setLinkValue] = useState(savedDraft.linkValue);
+  const [references, setReferences] = useState<string[]>(savedDraft.references);
   const [linkMessage, setLinkMessage] = useState<SourceMessage | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const registrationDialog = useRef<HTMLDialogElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const submitting = useRef(false);
+  useEffect(() => {
+    try { sessionStorage.setItem(promptDraftKey, JSON.stringify({ requestText, references, sourceFileName, linkValue })); }
+    catch { /* Keep the current editor usable when storage is unavailable. */ }
+  }, [requestText, references, sourceFileName, linkValue]);
+  function closeRegistration() {
+    registrationDialog.current?.close();
+    submitButton.current?.focus();
+  }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -312,6 +338,7 @@ function PromptInputPanel({ id }: { id: string }) {
   }
 
   async function submitReport() {
+    if (submitting.current || isReadingFile) return;
     if (!requestText.trim() && references.length === 0) {
       setUploadMessage({
         kind: "error",
@@ -321,10 +348,11 @@ function PromptInputPanel({ id }: { id: string }) {
     }
 
     setUploadMessage(null);
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       const analysis: PromptAnalysis = requestText.trim()
-        ? await analyzePrompt(requestText)
+        ? await analyzeGuestRequest(requestText)
         : createEmptyPromptAnalysis(requestText);
       navigate(routes.report.href, {
         state: {
@@ -336,6 +364,10 @@ function PromptInputPanel({ id }: { id: string }) {
         },
       });
     } catch (error) {
+      if (error instanceof GuestAllowanceUsed) {
+        registrationDialog.current?.showModal();
+        return;
+      }
       const detail =
         error instanceof Error ? error.message : "An unexpected error occurred.";
       setUploadMessage({
@@ -343,6 +375,7 @@ function PromptInputPanel({ id }: { id: string }) {
         text: `Could not analyze this prompt. ${detail}`,
       });
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   }
@@ -352,6 +385,7 @@ function PromptInputPanel({ id }: { id: string }) {
 
   return (
     <div className="quality-flow">
+      <GuestRegistrationDialog dialogRef={registrationDialog} onClose={closeRegistration} />
       <section
         className="quality-input-panel"
         aria-labelledby={`${id}-input-title`}
@@ -363,7 +397,7 @@ function PromptInputPanel({ id }: { id: string }) {
           </span>
           <div>
             <h3 id={`${id}-input-title`}>Quality Analysis</h3>
-            <p>Check prompt clarity and requirements before submitting.</p>
+            <p>One free analysis. No account required.</p>
           </div>
         </div>
         <div className="quality-label-row">
@@ -384,7 +418,7 @@ function PromptInputPanel({ id }: { id: string }) {
           onChange={(event) => updateRequestText(event.currentTarget.value)}
           placeholder="Paste the prompt you want ScopeSeed to evaluate..."
           rows={7}
-          disabled={isSubmitting}
+          disabled={isReadingFile || isSubmitting}
           aria-describedby={`${id}-prompt-help`}
         />
         <div className="quality-text-actions">
@@ -393,7 +427,7 @@ function PromptInputPanel({ id }: { id: string }) {
             type="button"
             className="quality-clear-button"
             onClick={clearPrompt}
-            disabled={!requestText || isSubmitting}
+            disabled={(!requestText && !references.length && !linkValue) || isReadingFile || isSubmitting}
           >
             Clear
           </button>
@@ -519,6 +553,7 @@ function PromptInputPanel({ id }: { id: string }) {
             </p>
           ) : null}
           <button
+            ref={submitButton}
             className="button primary quality-submit-button"
             type="button"
             onClick={submitReport}

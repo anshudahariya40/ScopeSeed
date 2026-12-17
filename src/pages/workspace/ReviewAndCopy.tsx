@@ -15,19 +15,22 @@ import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 type Preview = "brief" | "deliverables" | "questions";
 
 export function ReviewAndCopy() {
-  const { config, can } = useWorkingIdentity();
+  const { role, config, can } = useWorkingIdentity();
   const {
+    analysisResult,
     draftRequest,
     briefDraft,
     deliverables,
     clientQuestions,
     humanReviewItems,
     toggleHumanReviewItem,
+    requestDetails,
+    changeRequests,
   } = useProject();
   const [preview, setPreview] = useState<Preview>("brief");
   const [copyStatus, setCopyStatus] = useState("");
   const [manualCopy, setManualCopy] = useState("");
-  const example =
+  const example = analysisResult ??
     projectExamples.find((item) => item.request === draftRequest) ??
     projectExamples[0];
 
@@ -43,7 +46,7 @@ export function ReviewAndCopy() {
   const unresolvedCount = unclearCount + missingCount;
   const activeDeliverables = deliverables.filter((item) => item.active);
   const activeDeliverablesForDisplay =
-    activeDeliverables.length > 0
+    analysisResult || deliverables.length > 0
       ? activeDeliverables
       : example.findings
           .filter(
@@ -64,7 +67,7 @@ export function ReviewAndCopy() {
           }));
   const exclusions = example.findings.filter((finding) => finding.exclusion);
   const activeQuestions =
-    clientQuestions.filter((question) => question.active).length > 0
+    analysisResult || clientQuestions.length > 0
       ? clientQuestions.filter((question) => question.active)
       : example.findings
           .filter((finding) => finding.status !== "confirmed")
@@ -166,7 +169,7 @@ export function ReviewAndCopy() {
       ...activeDeliverablesForDisplay.map(
         (item) =>
           `[${item.checked ? "x" : " "}] ${item.title} — ${
-            item.origin === "source-confirmed"
+            item.origin === "to-be-confirmed" ? "To be confirmed" : item.origin === "source-confirmed"
               ? "Source-confirmed"
               : item.origin === "user-edited"
                 ? "User-edited"
@@ -210,6 +213,17 @@ export function ReviewAndCopy() {
 
   function formatPackage() {
     return [
+      ...(role === "freelancer" ? [
+        "PROJECT DETAILS — supplied by you",
+        requestDetails.title ? `Project: ${requestDetails.title}` : "",
+        requestDetails.clientName ? `Client: ${requestDetails.clientName}` : "",
+        requestDetails.clientEmail ? `Client email: ${requestDetails.clientEmail}` : "",
+        "REFERENCES (not fetched)", ...requestDetails.references,
+        "ORIGINAL REQUEST", example.request,
+        "SOURCE FINDINGS", ...example.findings.map(f => `${f.status.toUpperCase()}${f.exclusion ? " — EXCLUDED" : ""}: ${f.title}\n${f.explanation}\n${f.quote ? `Evidence: ${f.quote}` : "No quoted evidence"}${f.evidenceSource ? `\nAnswer source: ${f.evidenceSource}` : ""}`),
+        "RECORDED ANSWERS", ...activeQuestions.filter(q => q.response.trim()).map(q => `${q.wording}\n${q.response}\nStatus: ${q.resolution}`),
+        "PROPOSED CHANGES — local notes, not client approval", ...changeRequests.map(c => `${c.description}\nReason: ${c.reason}\nTiming: ${c.timing}\nStatus: ${c.status}`), "",
+      ] : []),
       "SCOPESEED PROJECT PACKAGE — DRAFT",
       "",
       formatBrief(),

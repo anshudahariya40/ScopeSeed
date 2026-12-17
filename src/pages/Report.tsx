@@ -1,5 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useWorkspaceMode } from "../context/WorkspaceModeContext";
+import { useProject } from "../context/ProjectContext";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { routes } from "../config/routes";
 import { analyzePrompt } from "../utils/analyzePrompt";
 import {
@@ -486,16 +488,48 @@ function AnalysisReport({
           onDismiss={onDismissFinding}
         />
       </div>
-
+      <section className="report-input-box" aria-label="Complete project brief">
+        <h3>Project brief</h3>
+        {data.analysis.brief.length ? data.analysis.brief.map((item, index) => <article key={index}><h4>{item.label}</h4><p>{item.value}</p></article>) : <p>No brief fields were returned.</p>}
+      </section>
+      <section className="report-input-box" aria-label="Complete deliverables">
+        <h3>Deliverables and acceptance criteria</h3>
+        {data.analysis.deliverables.length ? data.analysis.deliverables.map((item, index) => <article key={index}>
+          <h4>{item.title} ? {item.status}</h4><p>{item.detail}</p>
+          <ul>{item.acceptance_criteria.map((criterion, i) => <li key={i}>{criterion.check} ? {criterion.status}</li>)}</ul>
+        </article>) : <p>No deliverables were returned.</p>}
+      </section>
+      <section className="report-input-box" aria-label="Suggested developer defaults">
+        <h3>Suggested defaults</h3>
+        {data.analysis.developer_defaults.length ? data.analysis.developer_defaults.map((item, index) => <article key={index}><h4>{item.decision}</h4><p>{item.default}</p></article>) : <p>No defaults were suggested.</p>}
+      </section>
     </section>
   );
 }
 
+function completeReportText(data: ReportData) {
+  const analysis = data.analysis;
+  return [analysis.goal, `Readiness: ${analysis.readiness}`, "ORIGINAL REQUEST", data.requestText,
+    "REFERENCES", ...data.references, "CLARIFICATION ANSWERS",
+    ...data.clarificationAnswers.map(a => `${a.question}\n${a.text}`),
+    ...allFindings(analysis).map(f => `${f.category.toUpperCase()}: ${f.title}\n${f.detail}\n${f.evidence.map(e => `${e.source === "answer" ? `Answer ${e.answer_id}` : "Request"} (occurrence ${e.occurrence}): ${e.quote}`).join("\n")}`),
+    "PROJECT BRIEF", ...analysis.brief.map(item => `${item.label}: ${item.value}`),
+    "DELIVERABLES", ...analysis.deliverables.map(item => `${item.title} (${item.status})\n${item.detail}\n${item.acceptance_criteria.map(c => `- ${c.check} (${c.status})`).join("\n")}`),
+    "QUESTIONS", ...analysis.questions.map(q => `${q.question} (${q.priority}; ${q.required ? "required" : "optional"})\n${q.options.join(" / ")}${q.condition ? `\nIf: ${q.condition}` : ""}`),
+    "SUGGESTED DEFAULTS", ...analysis.developer_defaults.map(d => `${d.decision}: ${d.default}`),
+  ].join("\n\n");
+}
+
 export function Report() {
+  const { setMode } = useWorkspaceMode();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { importAnalysis, analysisKey, briefDraft, project, deliverables, clientQuestions } = useProject();
   const data = readReportData(location.state);
   const [answerValues, setAnswerValues] = useState<Record<string, string>>({});
   const [copyStatus, setCopyStatus] = useState("");
+  const [reportCopyStatus, setReportCopyStatus] = useState("");
+  const [manualReportCopy, setManualReportCopy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [isSubmittingAnswers, setIsSubmittingAnswers] = useState(false);
   const [followUpReport, setFollowUpReport] = useState<ReportData | null>(null);
@@ -503,6 +537,13 @@ export function Report() {
   const [dismissedFindingIds, setDismissedFindingIds] = useState<Set<string>>(
     () => new Set(),
   );
+
+  useEffect(() => {
+    if (!Object.values(answerValues).some(value => value.trim())) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [answerValues]);
 
   if (!data) {
     return (
@@ -641,6 +682,8 @@ export function Report() {
           inputTitle="Original request"
           selection={selection}
           onSelect={selectReportItem}
+          dismissedFindingIds={dismissedFindingIds}
+          onDismissFinding={(id) => setDismissedFindingIds(current => new Set(current).add(id))}
         />
       ) : null}
 
@@ -790,7 +833,34 @@ export function Report() {
         </section>
       ) : null}
 
+      <section className="report-input-box" aria-label="Copy complete report">
+        <button className="button secondary" type="button" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(completeReportText(currentReport));
+            setReportCopyStatus("Complete report copied, including source evidence and all generated outputs.");
+          } catch {
+            setManualReportCopy(true);
+            setReportCopyStatus("Select and copy the complete report below.");
+          }
+        }}>Copy complete report</button>
+        <p role="status">{reportCopyStatus}</p>
+        {manualReportCopy && <textarea rows={16} readOnly aria-label="Complete report text" value={completeReportText(currentReport)} onFocus={event => event.currentTarget.select()} />}
+      </section>
       <div className="report-actions">
+        <button className="button primary" type="button" disabled={isSubmittingAnswers}
+          onClick={() => {
+            if (Object.values(answerValues).some(value => value.trim())) {
+              setSubmitError("Submit your answers before continuing so they are preserved in the workspace.");
+              return;
+            }
+            const dismissed = [...dismissedFindingIds].sort();
+            const key = JSON.stringify([currentReport.analysis, currentReport.clarificationAnswers, dismissed]);
+            if (key !== analysisKey && (project || briefDraft || deliverables.length || clientQuestions.length) &&
+                !window.confirm("Replace the existing workspace with this analysis? Current workspace edits will be lost. Cancel to keep them.")) return;
+            setMode(null);
+            importAnalysis(currentReport.analysis, currentReport.clarificationAnswers, dismissed);
+            navigate(routes.workspace.requirements);
+          }}>Continue to Workspace</button>
         <Link className="button secondary" to={routes.home.href}>
           Back to prompt
         </Link>

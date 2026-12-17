@@ -34,7 +34,7 @@ export function PublicLayout() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <PublicHeader />
+      <PublicHeader key={location.pathname} />
       <main id="main" tabIndex={-1}>
         <Outlet />
       </main>

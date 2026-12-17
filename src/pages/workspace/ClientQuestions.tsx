@@ -20,6 +20,7 @@ import type {
 import { verifyEvidence } from "../../utils/evidenceVerification";
 import "../../styles/questions.css";
 import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
+import { FreelancerReanalysis } from "../../components/FreelancerWorkspace";
 
 type QuestionFilter =
   | "all"
@@ -58,11 +59,12 @@ function makeDemoQuestions(request: string): ClientQuestion[] {
 }
 
 export function ClientQuestions() {
-  const { config, can } = useWorkingIdentity();
+  const { role, config, can } = useWorkingIdentity();
   const canCreateQuestions = can("createClarificationQuestions");
   const canRecordProjectQuestion = can("recordProjectQuestion");
   const canAnswerQuestions = can("answerClarificationQuestions");
   const {
+    analysisResult,
     draftRequest,
     clientQuestions,
     setClientQuestions,
@@ -92,10 +94,10 @@ export function ClientQuestions() {
   const manualId = useRef(0);
 
   useEffect(() => {
-    if (clientQuestions.length === 0) {
+    if (!analysisResult && clientQuestions.length === 0) {
       setClientQuestions(makeDemoQuestions(draftRequest));
     }
-  }, [clientQuestions.length, draftRequest, setClientQuestions]);
+  }, [analysisResult, clientQuestions.length, draftRequest, setClientQuestions]);
 
   useEffect(() => {
     if (removeQuestion) removeDialog.current?.showModal();
@@ -105,7 +107,7 @@ export function ClientQuestions() {
     if (evidenceFinding) evidenceDialog.current?.showModal();
   }, [evidenceFinding]);
 
-  const example =
+  const example = analysisResult ??
     projectExamples.find((item) => item.request === draftRequest) ??
     projectExamples[0];
   const activeQuestions = clientQuestions.filter((question) => question.active);
@@ -135,7 +137,8 @@ export function ClientQuestions() {
       (filter === "low" && question.priority === "low") ||
       (filter === "unassigned" && question.priority === "unassigned");
     return matchesSearch && matchesFilter;
-  });
+  }).sort((a, b) => role === "freelancer" ?
+    ({ high: 0, medium: 1, low: 2, unassigned: 3 }[a.priority] - { high: 0, medium: 1, low: 2, unassigned: 3 }[b.priority]) : 0);
 
   function openAdd() {
     setNewWording("");
@@ -262,6 +265,7 @@ export function ClientQuestions() {
 
   return (
     <div className="client-questions-page">
+      {role === "freelancer" && <FreelancerReanalysis />}
       <ol className="questions-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li key={stage}>{stage}</li>
@@ -270,7 +274,7 @@ export function ClientQuestions() {
 
       <header className="questions-heading">
         <div>
-          <span className="workspace-eyebrow">Predefined demonstration</span>
+          <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
           <h1>Ask the right questions before building.</h1>
           <p>Resolve uncertainty before committing to project scope.</p>
           <p className="role-page-guidance">{config.pageGuidance.questions}</p>
@@ -554,8 +558,8 @@ export function ClientQuestions() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Deliverables
         </Link>
-        <Link className="workspace-new-button" to="/workspace/review">
-          Continue to Review
+        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/brief" : "/workspace/review"}>
+          {role === "freelancer" ? "Continue to Project Brief" : "Continue to Review"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>

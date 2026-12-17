@@ -8,7 +8,8 @@ import { Help } from "./pages/Help";
 import { Report } from "./pages/Report";
 import { NotFound } from "./pages/NotFound";
 import { Welcome } from "./pages/Welcome";
-import { WorkspaceLayout } from "./layouts/WorkspaceLayout";
+import { Auth } from "./pages/Auth";
+import { WorkspaceBoundary, WorkspaceModeProvider } from "./context/WorkspaceModeContext";
 import { WorkspaceOverview } from "./pages/workspace/WorkspaceOverview";
 import { WorkspaceUnavailable } from "./pages/workspace/WorkspaceUnavailable";
 import { RequestAnalyzer } from "./pages/workspace/RequestAnalyzer";
@@ -23,9 +24,13 @@ import { routes } from "./config/routes";
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/welcome" element={<Welcome />} />
-      <Route path="/workspace" element={<WorkspaceLayout />}>
+    <WorkspaceModeProvider><Routes>
+      <Route path={routes.login.href} element={<Auth key="login" mode="login" />} />
+      <Route path={routes.register.href} element={<Auth key="register" mode="register" />} />
+      <Route path="/welcome" element={<Welcome key="onboarding" />} />
+      <Route path="/demo" element={<Welcome key="demo" mode="demo" />} />
+      {import.meta.env.DEV && <Route path="/preview" element={<Welcome key="preview" mode="preview" />} />}
+      <Route path="/workspace" element={<WorkspaceBoundary />}>
         <Route index element={<WorkspaceOverview />} />
         <Route path="new" element={<RequestAnalyzer />} />
         <Route path="analyze" element={<RequestAnalyzer />} />
@@ -47,6 +52,6 @@ export function App() {
         <Route path={routes.report.href} element={<Report />} />
         <Route path="*" element={<NotFound />} />
       </Route>
-    </Routes>
+    </Routes></WorkspaceModeProvider>
   );
 }

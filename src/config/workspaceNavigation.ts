@@ -15,6 +15,8 @@ import {
   Plus,
   type LucideIcon,
 } from "lucide-react";
+import type { WorkingIdentity } from "../types/preferences";
+import { adaptiveWorkspace } from "./adaptiveWorkspace";
 
 export interface WorkspaceNavItem {
   label: string;
@@ -88,3 +90,25 @@ export const mobileDestinations = [
   { label: "Brief", href: "/workspace/brief", icon: BriefcaseBusiness },
   { label: "Tasks", href: "/workspace/deliverables", icon: ListChecks },
 ];
+
+// Navigation personalizes existing destinations; server authorization remains separate.
+export function navigationForRole(role: WorkingIdentity): WorkspaceNavGroup[] {
+  const config = adaptiveWorkspace[role];
+  const pages: Record<WorkingIdentity, string[]> = {
+    freelancer: ["analyze", "requirements", "brief", "deliverables", "questions", "review", "changes"],
+    agency: ["analyze", "requirements", "brief", "deliverables", "questions", "review", "changes"],
+    client: ["analyze", "requirements", "questions", "changes", "review"],
+    developer: ["analyze", "requirements", "brief", "deliverables", "questions", "review"],
+    general: ["analyze", "brief", "deliverables"],
+  };
+  const allowed = new Set(["/workspace", "/workspace/settings", "/help", "/", ...pages[role].map(page => `/workspace/${page}`)]);
+  return workspaceNavigation.map(group => ({
+    ...group,
+    items: group.items.filter(item => allowed.has(item.href)).map(item => ({
+      ...item,
+      label: item.href === "/workspace/review" && role === "developer" ? "Review and Handoff"
+        : item.href === "/workspace/deliverables" && role === "general" ? "Checklist"
+        : config.navigationLabels[item.href] ?? item.label,
+    })),
+  })).filter(group => group.items.length > 0);
+}

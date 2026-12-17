@@ -105,6 +105,7 @@ export function ProjectBrief() {
   const { config, can } = useWorkingIdentity();
   const canEditBrief = can("editProfessionalBrief");
   const {
+    analysisResult,
     briefDraft,
     setBriefDraft,
     updateBriefSection,
@@ -154,7 +155,7 @@ export function ProjectBrief() {
     );
   }
 
-  const example = projectExamples.find(
+  const example = analysisResult ?? projectExamples.find(
     (item) => item.request === briefDraft.basedOnRequest,
   ) ?? projectExamples[0];
   const staleRequest =
@@ -295,7 +296,7 @@ export function ProjectBrief() {
 
       <header className="brief-heading">
         <div>
-          <span className="workspace-eyebrow">Predefined demonstration</span>
+          <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
           <h1>Turn understanding into action.</h1>
           <p>Refine your project brief using reviewed requirements.</p>
           <p className="role-page-guidance">{config.pageGuidance.brief}</p>

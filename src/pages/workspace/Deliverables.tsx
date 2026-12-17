@@ -40,9 +40,10 @@ function makeDemoDeliverables(request: string): DeliverableItem[] {
 }
 
 export function Deliverables() {
-  const { config, can } = useWorkingIdentity();
+  const { role, config, can } = useWorkingIdentity();
   const canEditDeliverables = can("editProfessionalDeliverables");
   const {
+    analysisResult,
     draftRequest,
     deliverables,
     setDeliverables,
@@ -70,10 +71,10 @@ export function Deliverables() {
   const manualId = useRef(0);
 
   useEffect(() => {
-    if (deliverables.length === 0) {
+    if (!analysisResult && deliverables.length === 0) {
       setDeliverables(makeDemoDeliverables(draftRequest));
     }
-  }, [deliverables.length, draftRequest, setDeliverables]);
+  }, [analysisResult, deliverables.length, draftRequest, setDeliverables]);
 
   useEffect(() => {
     if (evidenceFinding) evidenceDialog.current?.showModal();
@@ -83,7 +84,7 @@ export function Deliverables() {
     if (removeItem) removeDialog.current?.showModal();
   }, [removeItem]);
 
-  const example =
+  const example = analysisResult ??
     projectExamples.find((item) => item.request === draftRequest) ??
     projectExamples[0];
   const activeItems = deliverables.filter((item) => item.active);
@@ -213,7 +214,7 @@ export function Deliverables() {
       ...activeItems.map(
         (item) =>
           `[${item.checked ? "x" : " "}] ${item.title} — ${
-            item.origin === "source-confirmed"
+            item.origin === "to-be-confirmed" ? "To be confirmed" : item.origin === "source-confirmed"
               ? "Source-confirmed"
               : item.origin === "user-edited"
                 ? "User-edited"
@@ -242,7 +243,7 @@ export function Deliverables() {
 
       <header className="deliverables-heading">
         <div>
-          <span className="workspace-eyebrow">Predefined demonstration</span>
+          <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
           <h1>Clear expectations. Actionable deliverables.</h1>
           <p>Organize what needs to be delivered and what still needs clarification.</p>
           <p className="role-page-guidance">{config.pageGuidance.deliverables}</p>
@@ -354,7 +355,7 @@ export function Deliverables() {
                 <div className="deliverable-title-line">
                   <h3>{item.title}</h3>
                   <span className={`deliverable-origin ${item.origin}`}>
-                    {item.origin === "source-confirmed"
+                    {item.origin === "to-be-confirmed" ? "To be confirmed" : item.origin === "source-confirmed"
                       ? "Source-confirmed"
                       : item.origin === "user-added"
                         ? "User-added"
@@ -394,7 +395,7 @@ export function Deliverables() {
                   type="button"
                   onClick={() => copyText(
                     `${item.title}\n${item.description}\nOrigin: ${
-                      item.origin === "source-confirmed"
+                      item.origin === "to-be-confirmed" ? "To be confirmed" : item.origin === "source-confirmed"
                         ? "Source-confirmed"
                         : item.origin === "user-edited"
                           ? "User-edited"
@@ -463,8 +464,8 @@ export function Deliverables() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Brief
         </Link>
-        <Link className="workspace-new-button" to="/workspace/questions">
-          Continue to Client Questions
+        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/review" : "/workspace/questions"}>
+          {role === "freelancer" ? "Continue to Review and Copy" : "Continue to Client Questions"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>

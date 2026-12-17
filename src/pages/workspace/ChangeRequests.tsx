@@ -4,7 +4,7 @@ import { useProject } from "../../context/ProjectContext";
 import "../../styles/change-requests.css";
 
 export function ChangeRequests() {
-  const { can } = useWorkingIdentity();
+  const { role, can } = useWorkingIdentity();
   const { changeRequests, addChangeRequest, updateChangeRequestStatus } =
     useProject();
   const [description, setDescription] = useState("");
@@ -23,7 +23,7 @@ export function ChangeRequests() {
       reason: reason.trim(),
       timing: timing.trim(),
       status: "pending-review",
-      origin: "client",
+      origin: role === "freelancer" ? "professional" : "client",
     });
     setDescription("");
     setReason("");
@@ -35,12 +35,13 @@ export function ChangeRequests() {
     <div className="change-requests-page">
       <header className="change-requests-heading">
         <span className="workspace-eyebrow">Session workspace</span>
-        <h1>Request a change</h1>
+        <h1>{role === "freelancer" ? "Review scope changes" : "Request a change"}</h1>
         <p>
           Record a proposed change without automatically replacing the project
           brief or deliverables.
         </p>
       </header>
+      {role === "freelancer" && <p className="role-page-guidance">Local review notes only. No client is notified, and a review status does not change the agreed scope or automatically edit your documents.</p>}
 
       {can("requestScopeChange") ? (
         <form className="change-request-form" onSubmit={submit}>

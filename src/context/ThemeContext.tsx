@@ -14,11 +14,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [appearance, setAppearance] = useState<Appearance>(() => {
     try {
       const value = sessionStorage.getItem("briefready-appearance");
-      if (value === "light" || value === "dark") return value;
+      if (value === "light" || value === "dark" || value === "system") return value;
     } catch {
       /* Storage is optional. */
     }
-    return "system";
+    return "dark";
   });
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");

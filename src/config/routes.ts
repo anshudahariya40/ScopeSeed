@@ -6,6 +6,8 @@ export const routes = {
   download: { href: "/download", title: "Download" },
   help: { href: "/help", title: "Help and Privacy" },
   report: { href: "/report", title: "Prompt report" },
+  login: { href: "/login", title: "Sign in" },
+  register: { href: "/register", title: "Create account" },
   privacy: { href: "/help#privacy" },
   start: { href: "/welcome", planned: "/welcome" },
   workspace: {

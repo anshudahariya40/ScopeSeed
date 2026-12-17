@@ -20,21 +20,21 @@ export const helpContent: HelpArticle[] = [
     topic: "Getting started",
     question: "What is ScopeSeed?",
     answer:
-      "ScopeSeed turns unclear client requests into clear, actionable project briefs. Public guides and predefined examples are live, along with the independent workspace and editable demonstration outputs. Live analysis is not connected yet.",
+      "ScopeSeed helps turn client requests into evidence-based requirements, editable project briefs, deliverables and clarification questions. Review every output before agreeing on scope.",
   },
   {
     id: "analyze-request",
     topic: "Getting started",
     question: "How do I analyze a client request?",
     answer:
-      "Live request analysis is not connected yet. Use the Examples page for predefined findings or the workspace analyzer for a clearly labeled frontend integration boundary.",
+      "Use Analyze your request on the homepage or the workspace Request Analyzer. Submit your text, review the report, then choose Continue to Workspace to edit the results. Analysis requires the configured service to be available.",
   },
   {
     id: "account",
     topic: "Getting started",
     question: "Is an account required?",
     answer:
-      "No account is required. There is no login, registration or authentication flow, and personalization does not restrict workspace access.",
+      "No account is required to choose a role, explore examples or use the workspace. Workspace access does not depend on signing in.",
   },
   {
     id: "confirmed",
@@ -118,28 +118,28 @@ export const helpContent: HelpArticle[] = [
     topic: "Privacy",
     question: "How is my project information handled?",
     answer:
-      "The public examples use bundled sample data and do not accept client requests. No analysis API is called. FAQ search and example selections stay in React memory and reset when their page is left or reloaded. Do not paste confidential client information into the FAQ search.",
+      "Interactive examples use bundled data. Submitting your own request sends its text and clarification answers to Google Gemini through the analysis service. FAQ searches and example selections are not submitted for analysis.",
   },
   {
     id: "stored-information",
     topic: "Privacy",
     question: "What information is stored by these pages?",
     answer:
-      "The application stores only your appearance preference in sessionStorage for the current browser tab’s session. It does not store client requests, FAQ queries or example selections in browser storage. Copy Sample Request writes the chosen sample text to your device clipboard only when you ask. Normal browser and hosting behavior is separate from this application storage.",
+      "Project edits are held in memory for the current tab and are lost on reload or close. Appearance uses sessionStorage; workspace preferences use browser storage. Copy your outputs before leaving. Hosting and analysis-provider handling are separate from workspace state.",
   },
   {
     id: "processing",
     topic: "Privacy",
-    question: "Where will request analysis happen?",
+    question: "Where does request analysis happen?",
     answer:
-      "Browser-based, rule-driven analysis is the intended architecture. No live analysis engine is currently connected to the workspace, so the application reports that integration boundary honestly.",
+      "Submitted request text and clarification answers are sent through the analysis service to Google Gemini. This requires a network connection and a configured service. The interactive examples do not call the analysis API.",
   },
   {
     id: "limitations",
     topic: "Product limitations",
     question: "What is available today, and what is still planned?",
     answer:
-      "Available: public pages, predefined examples, workspace personalization, evidence review, editable demonstration outputs, final copying and browser-supported PWA resources. Not available: live analysis, backend storage and cross-device synchronization.",
+      "Available: request analysis, source evidence, editable briefs, deliverables, clarification questions, copying and browser-supported installation. Project storage across reloads and cross-device synchronization are not implemented.",
   },
   {
     id: "accuracy",

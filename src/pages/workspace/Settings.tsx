@@ -24,6 +24,7 @@ export function Settings() {
   const { appearance, setAppearance } = useTheme();
   const {
     preferences,
+    canSwitchRole,
     setRole,
     setDisplayName,
     resetPreferences,
@@ -172,7 +173,8 @@ export function Settings() {
                   placeholder="Your preferred name"
                 />
               </label>
-              <fieldset className="identity-setting-grid">
+              {!canSwitchRole && <p>Working identity is read-only here. Role previews are available in sample workspaces.</p>}
+              <fieldset className="identity-setting-grid" disabled={!canSwitchRole}>
                 <legend>Working identity</legend>
                 {[
                   ...workingIdentityOptions.map((option) => ({

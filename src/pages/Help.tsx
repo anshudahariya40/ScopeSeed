@@ -127,8 +127,8 @@ export function Help() {
           <em>is available.</em>
         </h2>
         <p>
-          You can personalize a workspace and explore the complete frontend
-          workflow. Live analysis of your own requests is not connected yet.
+          Choose your role, analyze a request, and continue from the report
+          to editable briefs, deliverables and clarification questions.
         </p>
         <ol className="planned-journey">
           <li>
@@ -141,7 +141,7 @@ export function Help() {
           </li>
           <li>
             <strong>Analyze a client request</strong>
-            <span>Integration boundary</span>
+            <span>Available when the analysis service is configured</span>
           </li>
         </ol>
         <div className="actions">
@@ -164,9 +164,9 @@ export function Help() {
           </div>
           <div>
             <p>
-              These public pages use predefined examples. There is no
-              client-request submission form, connected analysis API or account
-              system.
+              Interactive examples use predefined data. Submitting your own
+              request sends its text and clarification answers to Google Gemini
+              through the analysis service.
             </p>
             <dl className="privacy-facts">
               <div>
@@ -188,10 +188,10 @@ export function Help() {
                 </dd>
               </div>
               <div>
-                <dt>Future workspace</dt>
+                <dt>Project workspace</dt>
                 <dd>
-                  Processing and storage details will need to be reviewed when
-                  real project functionality is connected.
+                  Working project edits stay in memory for this tab. Copy your
+                  outputs before reloading or closing it.
                 </dd>
               </div>
             </dl>

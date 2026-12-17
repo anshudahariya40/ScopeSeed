@@ -1,5 +1,7 @@
+import { useWorkspaceMode } from "../context/WorkspaceModeContext";
+import { getAuthSession, onboardingRole } from "../utils/auth";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,8 +29,13 @@ const appearanceOptions = [
   { value: "system", label: "System", icon: Monitor },
 ] as const;
 
-export function Welcome() {
+export function Welcome({ mode = "onboarding" }: { mode?: "onboarding" | "demo" | "preview" }) {
+  const { setMode } = useWorkspaceMode();
+  const [params] = useSearchParams();
+  const [sampleRole, setSampleRole] = useState<WorkingIdentity>(() => onboardingRole(params.get("role")));
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const handoffPending = useRef(false);
+  const [continuing, setContinuing] = useState(false);
   const navigate = useNavigate();
   const [handoffMessage, setHandoffMessage] = useState("");
   const { appearance, setAppearance } = useTheme();
@@ -37,7 +44,7 @@ export function Welcome() {
     setRole,
     setDisplayName,
     completeOnboarding,
-    resetPreferences,
+
   } = useWorkspacePreferences();
 
   useLayoutEffect(() => {
@@ -45,31 +52,46 @@ export function Welcome() {
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
+  const selectedRole = mode === "onboarding" ? preferences.role : sampleRole;
   const roleConfig =
-    preferences.role === "general"
+    selectedRole === "general"
       ? generalIdentity
-      : workingIdentityByRole.get(preferences.role) ?? generalIdentity;
+      : workingIdentityByRole.get(selectedRole) ?? generalIdentity;
   const RoleIcon = roleConfig.icon;
 
-  const greetingName = preferences.displayName.trim();
+  const greetingName = mode === "onboarding" ? preferences.displayName.trim() : "";
   const previewStyle = {
     "--role-accent": roleConfig.accent,
     "--role-accent-strong": roleConfig.accentStrong,
   } as CSSProperties;
 
   function chooseRole(role: WorkingIdentity) {
-    setRole(role);
+    if (mode === "onboarding") setRole(role); else setSampleRole(role);
     setHandoffMessage("");
   }
 
-  function enterWorkspace() {
-    completeOnboarding();
-    navigate(routes.workspace?.href ?? "/workspace");
+  async function enterWorkspace(roleOverride?: WorkingIdentity) {
+    if (handoffPending.current) return;
+    if (mode !== "onboarding") {
+      setMode({ kind: mode, role: sampleRole });
+      navigate("/workspace");
+      return;
+    }
+    handoffPending.current = true; setContinuing(true); setHandoffMessage("");
+    try {
+      const session = await getAuthSession();
+      setMode(null);
+      completeOnboarding();
+      navigate(session ? "/workspace" : `/register?role=${onboardingRole(roleOverride ?? preferences.role)}`);
+    } catch (cause) {
+      setHandoffMessage(cause instanceof Error ? cause.message : "Account services are unavailable. Please retry.");
+    } finally { handoffPending.current = false; setContinuing(false); }
   }
 
   function skipPersonalization() {
-    resetPreferences();
-    navigate(routes.workspace?.href ?? "/workspace");
+    if (mode !== "onboarding") { setMode({ kind: mode, role: "general" }); navigate("/workspace"); return; }
+    setRole("general");
+    void enterWorkspace("general");
   }
 
   return (
@@ -114,19 +136,19 @@ export function Welcome() {
       <main id="welcome-main" className="onboarding-main">
         <section className="onboarding-shell" aria-labelledby="welcome-title">
           <div className="personalization-panel">
-            <span className="welcome-eyebrow">Personal workspace</span>
+            <span className="welcome-eyebrow">{mode === "onboarding" ? "Personal workspace" : mode === "demo" ? "Public demo: sample data" : "Development-only workspace preview"}</span>
             <h1 id="welcome-title" ref={headingRef} tabIndex={-1}>
               Made for the way <em>you work.</em>
             </h1>
             <p className="welcome-description">
-              Personalize your workspace to focus on what matters most to you.
+              {mode === "onboarding" ? "Choose a role or continue as an individual. You can change it later." : "Explore the existing workspace with sample data. Your real project stays separate."}
             </p>
 
             <form
               className="personalization-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                enterWorkspace();
+                void enterWorkspace();
               }}
             >
               <fieldset className="role-fieldset">
@@ -135,13 +157,10 @@ export function Welcome() {
                   <small>Choose one working identity</small>
                 </legend>
                 <div className="role-grid">
-                  {workingIdentityOptions.map((option) => {
-                    const role = option.displayName.toLowerCase() as Exclude<
-                      WorkingIdentity,
-                      "general"
-                    >;
+                  {[...workingIdentityOptions.filter(option => ["Freelancer", "Client", "Developer"].includes(option.displayName)), generalIdentity].map((option) => {
+                    const role = option === generalIdentity ? "general" : option.displayName.toLowerCase() as WorkingIdentity;
                     const Icon = option.icon;
-                    const selected = preferences.role === role;
+                    const selected = selectedRole === role;
                     return (
                       <label
                         className={`role-option${selected ? " selected" : ""}`}
@@ -164,7 +183,7 @@ export function Welcome() {
                           <Icon size={21} strokeWidth={1.8} />
                         </span>
                         <span className="role-copy">
-                          <strong>{option.displayName}</strong>
+                          <strong>{role === "general" ? "Individual" : option.displayName}</strong>
                           <span>{option.description}</span>
                         </span>
                         <span className="role-check" aria-hidden="true">
@@ -176,7 +195,7 @@ export function Welcome() {
                 </div>
               </fieldset>
 
-              <div className="display-name-field">
+              {mode === "onboarding" && <div className="display-name-field">
                 <label htmlFor="display-name">
                   What should we call you?
                   <span>Optional</span>
@@ -198,7 +217,7 @@ export function Welcome() {
                     setHandoffMessage("");
                   }}
                 />
-              </div>
+              </div>}
 
               <fieldset className="appearance-fieldset">
                 <legend>Appearance</legend>
@@ -230,19 +249,22 @@ export function Welcome() {
               </fieldset>
 
               <div className="onboarding-actions">
-                <button className="button onboarding-primary" type="submit">
-                  Enter My Workspace
+                <button className="button onboarding-primary" type="submit" disabled={continuing}>
+                  {continuing ? "Please wait..." : mode === "onboarding" ? "Continue" : mode === "demo" ? "Open Demo" : "Open Preview"}
                   <ArrowRight size={18} aria-hidden="true" />
                 </button>
                 <button
                   className="button onboarding-secondary"
                   type="button"
+                  disabled={continuing}
                   onClick={skipPersonalization}
                 >
                   Skip for now
                 </button>
               </div>
 
+              <p className="small-note">Already have an account? <Link to={`/login?role=${selectedRole}`}>Sign In</Link></p>
+              {mode === "onboarding" && <p className="small-note"><Link to="/demo">Explore the sample workspace</Link>{import.meta.env.DEV && <> ? <Link to="/preview">Development preview</Link></>}</p>}
               {handoffMessage ? (
                 <p className="handoff-message" role="status">
                   {handoffMessage}

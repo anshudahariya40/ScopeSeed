@@ -11,6 +11,7 @@ import {
 import { useWorkspacePreferences } from "../../context/PreferencesContext";
 import { useProject } from "../../context/ProjectContext";
 import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
+import { FreelancerOverview } from "../../components/FreelancerWorkspace";
 
 export function WorkspaceOverview() {
   const { preferences } = useWorkspacePreferences();
@@ -28,6 +29,8 @@ export function WorkspaceOverview() {
   } as CSSProperties;
 
   const shortcuts = config.shortcuts;
+
+  if (preferences.role === "freelancer") return <FreelancerOverview />;
 
   return (
     <div className="workspace-overview" style={accentStyle}>

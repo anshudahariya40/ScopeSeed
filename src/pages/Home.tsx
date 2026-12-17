@@ -1,3 +1,4 @@
+import { FileCheck2, ListChecks, MessagesSquare, ScanSearch } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Actions, Heading } from "../components/shared";
@@ -61,8 +62,9 @@ export function Home() {
           </div>
           <RequestTransformation id="examples-preview" />
           <RequestTransformation
-            title="Quality Analysis:"
-            description="Check Quality & Consistency Of Your prompt"
+            id="analyze-request"
+            title="Analyze your request"
+            description="Paste a request or upload a document to review its scope."
             variant="quality"
             sampleNote=""
           />
@@ -73,6 +75,17 @@ export function Home() {
             </span>
           </div>
         </div>
+      </section>
+
+      <section className="container product-capabilities" aria-label="From analysis to editable scope">
+        {[
+          { icon: ScanSearch, title: "Evidence-based analysis", text: "Inspect confirmed, unclear, and missing requirements alongside source evidence." },
+          { icon: FileCheck2, title: "Editable project briefs", text: "Refine the analysis into a working brief that reflects your agreement." },
+          { icon: ListChecks, title: "Clear deliverables", text: "Review the work to be delivered and keep pending decisions visible." },
+          { icon: MessagesSquare, title: "Clarification questions", text: "Ask focused questions and preserve the answers as project context." },
+        ].map(({ icon: Icon, title, text }) => (
+          <article key={title}><Icon size={23} aria-hidden="true" /><h2>{title}</h2><p>{text}</p></article>
+        ))}
       </section>
 
       <section
@@ -173,7 +186,7 @@ export function Home() {
           <p className="section-footnote">
             Explore the process in the{" "}
             <Link to={routes.how.href}>How It Works guide</Link>, then explore a
-            sample project. You can also open the independent workspace.
+            sample project or analyze your own request.
           </p>
         </div>
       </section>
@@ -196,10 +209,10 @@ export function Home() {
           <div>
             <Heading
               eyebrow="Useful from the first conversation"
-              title="Everything you need to move forward."
+              title="A brief you can make your own."
             >
-              A shared starting point for scope, delivery and the decisions
-              still ahead.
+              Edit your project brief, refine deliverables, and record answers
+              to clarification questions before agreeing on scope.
             </Heading>
             <p className="output-aside">
               Your brief should make uncertainty visible, so a missing decision
@@ -208,7 +221,7 @@ export function Home() {
             <Link className="button primary" to={routes.start.href}>
               Start a real project
             </Link>
-            <p className="small-note">The workspace currently uses session-only frontend state.</p>
+            <p className="small-note">Your edits stay in this tab until you reload or close it. Copy your work before leaving.</p>
           </div>
           <OutputsPreview />
         </div>
@@ -293,14 +306,13 @@ export function Home() {
               visible. Review every output with a person before using it.
             </li>
             <li>
-              <strong>No account for this homepage.</strong> The examples are
-              predefined; they do not accept or store client requests.
+              <strong>Explore before you start.</strong> Interactive examples use
+              predefined content. Analyze your own request when you are ready.
             </li>
           </ul>
           <p className="small-note">
-            The independent workspace supports personalization, evidence review,
-            editable briefs, deliverables, questions and final copying. Live
-            analysis is not connected yet.
+            Submitting a request sends its text and clarification answers to
+            Google Gemini for analysis. Review the results before using them.
           </p>
           <Link to={routes.help.href} className="text-link">
             Help & common questions
@@ -314,8 +326,8 @@ export function Home() {
           <details>
             <summary>Is the example analyzing my request?</summary>
             <p>
-              No. Every demonstration on this page uses predefined sample
-              content. Live request analysis is not connected to the workspace.
+              The interactive demo uses predefined sample content. The separate
+              Analyze your request form submits your own text for AI analysis.
             </p>
           </details>
           <details>
@@ -352,8 +364,7 @@ export function Home() {
           <div className="availability" role="note">
             <strong>Your project workspace is available.</strong>
             <span>
-              For now, explore the example above to see how ScopeSeed will
-              work.
+              Choose your role, analyze a request, and refine the results in your workspace.
             </span>
           </div>
         </div>

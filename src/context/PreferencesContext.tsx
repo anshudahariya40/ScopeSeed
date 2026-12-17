@@ -3,14 +3,19 @@ import {
   useContext,
   useEffect,
   useState,
+  useCallback,
   type ReactNode,
 } from "react";
 import type {
   WorkingIdentity,
   WorkspacePreferences,
 } from "../types/preferences";
+import { authAvailable, getAuthSession, type AuthUser } from "../utils/auth";
 
 interface PreferencesContextValue {
+  canSwitchRole: boolean;
+  identityStatus: "ready" | "loading" | "error";
+  refreshIdentity: () => Promise<void>;
   preferences: WorkspacePreferences;
   setRole: (role: WorkingIdentity) => void;
   setDisplayName: (displayName: string) => void;
@@ -75,11 +80,33 @@ function readPreferences(): WorkspacePreferences {
   };
 }
 
-export function PreferencesProvider({ children }: { children: ReactNode }) {
+export function PreferencesProvider({ children, isolated = false, initialRole = "general" }: { children: ReactNode; isolated?: boolean; initialRole?: WorkingIdentity }) {
+  const [session, setSession] = useState<AuthUser | null>(null);
+  const [identityStatus, setIdentityStatus] = useState<"ready" | "loading" | "error">(!isolated && authAvailable ? "loading" : "ready");
+  const refreshIdentity = useCallback(async () => {
+    if (isolated || !authAvailable) return;
+    try {
+      const user = await getAuthSession();
+      setSession(user);
+      setIdentityStatus("ready");
+    } catch { setIdentityStatus("error"); }
+  }, [isolated]);
+  useEffect(() => {
+    if (isolated || !authAvailable) return;
+    let active = true;
+    getAuthSession().then(user => {
+      if (active) { setSession(user); setIdentityStatus("ready"); }
+    }).catch(() => { if (active) setIdentityStatus("error"); });
+    return () => { active = false; };
+  }, [isolated]);
   const [preferences, setPreferences] =
-    useState<WorkspacePreferences>(readPreferences);
+    useState<WorkspacePreferences>(() => isolated ? {
+      role: initialRole, displayName: "", onboardingCompleted: true, reducedMotion: false,
+      readingSize: "comfortable", clearFocus: false, comfortableTouch: false,
+    } : readPreferences());
 
   useEffect(() => {
+    if (isolated) return;
     const root = document.documentElement;
     root.dataset.reducedMotion =
       preferences.reducedMotion ? "true" : "false";
@@ -88,10 +115,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     root.dataset.comfortableTouch = preferences.comfortableTouch
       ? "true"
       : "false";
-  }, [preferences]);
+  }, [preferences, isolated]);
 
   const update = (next: WorkspacePreferences) => {
     setPreferences(next);
+    if (isolated) return;
     try {
       sessionStorage.setItem(
         "briefready-workspace-preferences",
@@ -103,15 +131,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   };
 
   const value: PreferencesContextValue = {
-    preferences,
-    setRole: (role) => update({ ...preferences, role }),
+    canSwitchRole: isolated,
+    identityStatus,
+    refreshIdentity,
+    preferences: { ...preferences, role: session?.role ?? (identityStatus !== "ready" ? "general" : preferences.role) },
+    setRole: (role) => { if (!session && identityStatus === "ready") update({ ...preferences, role }); },
     setDisplayName: (displayName) =>
       update({ ...preferences, displayName: displayName.slice(0, 40) }),
     completeOnboarding: () =>
       update({ ...preferences, onboardingCompleted: true }),
     resetPreferences: () =>
       update({
-        role: "general",
+        role: isolated ? "general" : session?.role ?? preferences.role,
         displayName: "",
         onboardingCompleted: true,
         reducedMotion: false,

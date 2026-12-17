@@ -8,6 +8,8 @@ export type Finding = {
   explanation: string;
   question: string;
   exclusion?: boolean;
+  evidenceSource?: string;
+  evidence?: import("../utils/promptReport").Evidence[];
 };
 export type ProjectExample = {
   id: string;

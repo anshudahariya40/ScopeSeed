@@ -19,6 +19,7 @@ export function verifyEvidence(
     return { state: "unavailable", indices: [] };
   }
 
+  request = finding.evidenceSource ?? request;
   const indices: number[] = [];
   let position = request.indexOf(finding.quote);
   while (position >= 0) {
@@ -29,6 +30,10 @@ export function verifyEvidence(
   if (indices.length === 0) {
     return { state: "mismatch", indices: [] };
   }
+  const occurrence = finding.evidence?.[0]?.occurrence;
+  if (occurrence) return indices[occurrence - 1] === undefined
+    ? { state: "mismatch", indices: [] }
+    : { state: "verified", indices: [indices[occurrence - 1]] };
   if (indices.length > 1) {
     return { state: "ambiguous", indices };
   }

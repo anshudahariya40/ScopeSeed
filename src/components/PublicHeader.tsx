@@ -1,3 +1,4 @@
+import { Menu, X, SunMoon } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./shared";
@@ -7,8 +8,8 @@ const links = [
   ["Home", routes.home.href],
   ["How It Works", routes.how.href],
   ["Examples", routes.examples.href],
-  ["Download", routes.download.href],
   ["Help", routes.help.href],
+  ["Download", routes.download.href],
 ];
 export function PublicHeader() {
   const { appearance, setAppearance } = useTheme();
@@ -23,13 +24,18 @@ export function PublicHeader() {
         menuButton.current?.focus();
       }
     };
+    const outside = (event: PointerEvent) => {
+      if (open && event.target instanceof Node && !nav.current?.contains(event.target) && !menuButton.current?.contains(event.target)) setOpen(false);
+    };
     const resize = () => {
-      if (window.innerWidth > 1000) setOpen(false);
+      if (window.innerWidth > 1180) setOpen(false);
     };
     document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", outside);
     window.addEventListener("resize", resize);
     return () => {
       document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", outside);
       window.removeEventListener("resize", resize);
     };
   }, [open]);
@@ -56,11 +62,15 @@ export function PublicHeader() {
               {label}
             </NavLink>
           ))}
+          <div className="nav-account-actions">
+            <NavLink className="button secondary" to={routes.login.href} onClick={() => setOpen(false)}>Sign In</NavLink>
+            <Link className="button primary" to={routes.start.href} onClick={() => setOpen(false)}>Get Started</Link>
+          </div>
         </nav>
         <div className="header-controls">
           <label className="appearance">
             <span className="appearance-icon" aria-hidden="true">
-              &#9680;
+              <SunMoon size={19} />
             </span>
             <span className="sr-only">Appearance</span>
             <select
@@ -75,9 +85,6 @@ export function PublicHeader() {
               <option value="dark">Dark</option>
             </select>
           </label>
-          <Link className="button primary header-start" to={routes.start.href}>
-            Get Started
-          </Link>
           <button
             className="menu-toggle"
             ref={menuButton}
@@ -85,7 +92,8 @@ export function PublicHeader() {
             aria-controls="public-navigation"
             onClick={() => setOpen(!open)}
           >
-            {open ? "Close" : "Menu"}
+            {open ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
+            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
           </button>
         </div>
       </div>

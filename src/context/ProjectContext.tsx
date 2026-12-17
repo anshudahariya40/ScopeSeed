@@ -1,5 +1,9 @@
+import { workspaceAnalysis } from "../utils/workspaceAnalysis";
+import type { PromptAnalysis, ClarificationAnswer } from "../utils/promptReport";
+import type { ProjectExample } from "../data/projectExamples";
 import {
   createContext,
+  useEffect,
   useContext,
   useState,
   type ReactNode,
@@ -13,9 +17,19 @@ import type {
   ChangeRequest,
   ChangeRequestStatus,
   WorkspaceProject,
+  RequestDetails,
 } from "../types/project";
 
 interface ProjectContextValue {
+  requestDetails: RequestDetails;
+  setRequestDetails: (details: RequestDetails) => void;
+  isSample: boolean;
+  demoRequestStatus: "pending" | "accepted" | "declined" | "clarification";
+  setDemoRequestStatus: (status: "pending" | "accepted" | "declined" | "clarification") => void;
+  analysisResult: ProjectExample | null;
+  clarificationAnswers: ClarificationAnswer[];
+  analysisKey: string;
+  importAnalysis: (analysis: PromptAnalysis, answers: ClarificationAnswer[], dismissed: string[], details?: RequestDetails) => void;
   project: WorkspaceProject | null;
   draftRequest: string;
   reviewedFindingIds: Set<string>;
@@ -47,15 +61,36 @@ interface ProjectContextValue {
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
 
-export function ProjectProvider({ children }: { children: ReactNode }) {
-  const [project, setProject] = useState<WorkspaceProject | null>(null);
-  const [draftRequest, setDraftRequest] = useState("");
+export function ProjectProvider({ children, initialExample }: { children: ReactNode; initialExample?: ProjectExample }) {
+  const [requestDetails, setRequestDetails] = useState<RequestDetails>({ title: "", clientName: "", clientEmail: "", references: [] });
+  const [demoRequestStatus, setDemoRequestStatus] = useState<"pending" | "accepted" | "declined" | "clarification">("pending");
+  const [analysisResult, setAnalysisResult] = useState<ProjectExample | null>(initialExample ?? null);
+  const [clarificationAnswers, setClarificationAnswers] = useState<ClarificationAnswer[]>([]);
+  const [analysisKey, setAnalysisKey] = useState("");
+  const [project, setProject] = useState<WorkspaceProject | null>(initialExample ? {
+    title: initialExample.title, originalRequest: initialExample.request, workflowStage: "requirements",
+    confirmedCount: initialExample.findings.filter(f => f.status === "confirmed").length,
+    unclearCount: initialExample.findings.filter(f => f.status === "unclear").length,
+    missingCount: initialExample.findings.filter(f => f.status === "missing").length, reviewStatus: "not-started",
+  } : null);
+  const [draftRequest, setDraftRequest] = useState(initialExample?.request ?? "");
   const [reviewedFindingIds, setReviewedFindingIds] = useState<Set<string>>(
     new Set(),
   );
-  const [briefDraft, setBriefDraft] = useState<BriefDraft | null>(null);
-  const [deliverables, setDeliverables] = useState<DeliverableItem[]>([]);
-  const [clientQuestions, setClientQuestions] = useState<ClientQuestion[]>([]);
+  const [briefDraft, setBriefDraft] = useState<BriefDraft | null>(initialExample ? {
+    projectTitle: initialExample.title, originalProjectTitle: initialExample.title, basedOnRequest: initialExample.request, userModified: false,
+    sections: [{ id: "overview", title: "Project overview", text: initialExample.summary, originalText: initialExample.summary, origin: "source-confirmed" },
+      ...initialExample.findings.map(f => ({ id: f.id, title: f.title, text: f.explanation, originalText: f.explanation,
+        origin: f.exclusion ? "out-of-scope" as const : f.status === "confirmed" ? "source-confirmed" as const : f.status, findingId: f.id }))],
+  } : null);
+  const [deliverables, setDeliverables] = useState<DeliverableItem[]>(initialExample?.findings.filter(f => f.status === "confirmed" && !f.exclusion).map(f => ({
+    id: `sample-${f.id}`, title: f.title, originalTitle: f.title, description: f.explanation, originalDescription: f.explanation,
+    origin: "source-confirmed", findingId: f.id, active: true, checked: false,
+  })) ?? []);
+  const [clientQuestions, setClientQuestions] = useState<ClientQuestion[]>(initialExample?.findings.filter(f => f.status !== "confirmed").map(f => ({
+    id: `sample-${f.id}`, wording: f.question, originalWording: f.question, priority: "unassigned", category: f.status,
+    explanation: f.explanation, origin: "generated", findingId: f.id, response: "", resolution: "open", active: true,
+  })) ?? []);
   const [humanReviewItems, setHumanReviewItems] =
     useState<Set<HumanReviewItem>>(new Set());
   const [changeRequests, setChangeRequests] = useState<ChangeRequest[]>([]);
@@ -77,7 +112,40 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       return next;
     });
   };
+  useEffect(() => {
+    if (!project && !briefDraft && !deliverables.length && !clientQuestions.length && !draftRequest && !requestDetails.title && !requestDetails.clientName && !requestDetails.clientEmail && !requestDetails.references.length) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [project, briefDraft, deliverables.length, clientQuestions.length, draftRequest, requestDetails]);
   const value = {
+    requestDetails, setRequestDetails, isSample: Boolean(initialExample), demoRequestStatus,
+    setDemoRequestStatus: (status: typeof demoRequestStatus) => { if (initialExample) setDemoRequestStatus(status); },
+    analysisResult, clarificationAnswers, analysisKey,
+    importAnalysis: (analysis: PromptAnalysis, answers: ClarificationAnswer[], dismissed: string[], details?: RequestDetails) => {
+      const key = JSON.stringify([analysis, answers, [...dismissed].sort()]);
+      if (key === analysisKey) return;
+      const imported = workspaceAnalysis(analysis, answers, dismissed);
+      setRequestDetails(details ?? { title: "", clientName: "", clientEmail: "", references: [] });
+      if (details?.title.trim()) {
+        imported.brief.projectTitle = details.title.trim();
+        imported.brief.originalProjectTitle = details.title.trim();
+      }
+      setAnalysisKey(key);
+      setAnalysisResult(imported.result);
+      setClarificationAnswers(answers);
+      setProject({ title: details?.title.trim() || analysis.goal, originalRequest: analysis.original_request, workflowStage: "requirements",
+        confirmedCount: imported.result.findings.filter(f => f.status === "confirmed").length,
+        unclearCount: imported.result.findings.filter(f => f.status === "unclear").length,
+        missingCount: imported.result.findings.filter(f => f.status === "missing").length, reviewStatus: "not-started" });
+      setDraftRequest(analysis.original_request);
+      setBriefDraft(imported.brief);
+      setDeliverables(imported.deliverables);
+      setClientQuestions(imported.questions);
+      setReviewedFindingIds(new Set());
+      setHumanReviewItems(new Set());
+      setChangeRequests([]);
+    },
     project,
     draftRequest,
     reviewedFindingIds,
@@ -88,6 +156,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     changeRequests,
     setProject,
     clearProject: () => {
+      setRequestDetails({ title: "", clientName: "", clientEmail: "", references: [] });
+      setAnalysisResult(null);
+      setClarificationAnswers([]);
+      setAnalysisKey("");
       setProject(null);
       setDraftRequest("");
       setReviewedFindingIds(new Set());
@@ -157,7 +229,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
                 description: item.originalDescription,
                 origin:
                   item.origin === "user-edited"
-                    ? "source-confirmed"
+                    ? item.originalOrigin ?? "source-confirmed"
                     : item.origin,
               }
             : item,
@@ -184,6 +256,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     addChangeRequest: (
       request: Omit<ChangeRequest, "id" | "createdInSession">,
     ) => {
+      invalidateHumanReview();
       setChangeRequests((current) => [
         ...current,
         {
@@ -194,6 +267,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       ]);
     },
     updateChangeRequestStatus: (id: string, status: ChangeRequestStatus) => {
+      invalidateHumanReview();
       setChangeRequests((current) =>
         current.map((request) =>
           request.id === id ? { ...request, status } : request,

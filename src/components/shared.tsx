@@ -1,3 +1,4 @@
+import { ArrowRight, Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useRef, type ReactNode } from "react";
 import {
@@ -43,13 +44,10 @@ export function Actions() {
   return (
     <div className="actions">
       <Link className="button primary" to={routes.start.href}>
-        Get Started
+        Get Started <ArrowRight size={17} aria-hidden="true" />
       </Link>
-      <Link className="button secondary" to={routes.examples.href}>
-        <span className="play" aria-hidden="true">
-          ▷
-        </span>{" "}
-        Try an Example
+      <Link className="button secondary" to="/demo">
+        <Play size={16} aria-hidden="true" /> Try Interactive Demo
       </Link>
     </div>
   );

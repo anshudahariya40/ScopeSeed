@@ -171,3 +171,17 @@ test("empty prompt report has a linked required question and is valid", () => {
   assert.equal(empty.questions[0].required, true);
   assert.equal(isPromptAnalysis(empty), true);
 });
+
+
+test("workspace import retains answers, evidence and exclusions without demo fallbacks", async () => {
+  const { workspaceAnalysis } = await import("../src/utils/workspaceAnalysis.ts");
+  const imported = workspaceAnalysis(analysis, clarificationAnswers, ["booking-site"]);
+  assert.ok(!imported.result.findings.some(f => f.id === "booking-site"));
+  assert.ok(imported.brief.sections.some(s => s.origin === "out-of-scope" && s.text.includes("booking")));
+  assert.ok(imported.questions.some(q => q.response === clarificationAnswers[0].text));
+  assert.deepEqual(imported.result.findings[0].evidence, analysis.unclear[0].evidence);
+  const empty = workspaceAnalysis({ ...analysis, confirmed: [], unclear: [], missing: [], questions: [], brief: [], deliverables: [] }, [], []);
+  assert.deepEqual(empty.deliverables, []);
+  assert.deepEqual(empty.questions, []);
+  assert.deepEqual(empty.result.findings, []);
+});

@@ -7,6 +7,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your environment}
       HOST: 0.0.0.0
       ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      TEXTBEE_API_KEY: ${TEXTBEE_API_KEY:-}
+      TEXTBEE_BASE_URL: ${TEXTBEE_BASE_URL:-https://api.textbee.dev/api/v1}
     expose:
       - "3001"
     healthcheck:

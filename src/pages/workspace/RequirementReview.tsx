@@ -45,12 +45,13 @@ function evidenceLabel(evidence: EvidenceVerification) {
 }
 
 function HighlightedRequest({
-  request,
+  request: originalRequest,
   finding,
 }: {
   request: string;
   finding: Finding;
 }) {
+  const request = finding.evidenceSource ?? originalRequest;
   const evidence = verifyEvidence(request, finding);
   if (evidence.state === "verified") {
     const start = evidence.indices[0];
@@ -87,9 +88,10 @@ function HighlightedRequest({
 }
 
 export function RequirementReview() {
-  const { config } = useWorkingIdentity();
+  const { role, config } = useWorkingIdentity();
   const {
-    project,
+    analysisResult,
+    clarificationAnswers,
     draftRequest,
     reviewedFindingIds,
     toggleReviewedFinding,
@@ -99,7 +101,7 @@ export function RequirementReview() {
       ? projectExamples.find((example) => example.request === draftRequest)
       : undefined;
   const result: ProjectExample =
-    matchingExample ??
+    analysisResult ?? matchingExample ??
     projectExamples.find((example) => example.id === "website") ??
     projectExamples[0];
 
@@ -249,10 +251,8 @@ export function RequirementReview() {
       <div className="demo-result-note" role="note">
         <AlertCircle size={17} aria-hidden="true" />
         <p>
-          <strong>Predefined demonstration.</strong>{" "}
-          {project
-            ? "No live analysis result is connected to this workspace."
-            : "This review uses bundled example findings, not a user's project."}
+          <strong>{analysisResult?.id === "analysis" ? "AI analysis." : "Predefined demonstration."}</strong>{" "}
+          {analysisResult?.id === "analysis" ? "Review findings against the original request and clarification answers." : "This review uses bundled example findings."}
         </p>
       </div>
 
@@ -323,7 +323,7 @@ export function RequirementReview() {
       <section className="requirement-list" aria-label="Requirement findings">
         {visibleFindings.length === 0 ? (
           <div className="requirement-empty">
-            <h2>No requirements match your current filters.</h2>
+            <h2>{result.findings.length ? "No requirements match your current filters." : "No requirements were supplied in this analysis."}</h2>
             <button type="button" onClick={clearFilters}>
               Clear Filters
             </button>
@@ -397,8 +397,8 @@ export function RequirementReview() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Request
         </Link>
-        <Link className="workspace-new-button" to="/workspace/brief">
-          Continue to Project Brief
+        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/questions" : "/workspace/brief"}>
+          {role === "freelancer" ? "Continue to Client Questions" : "Continue to Project Brief"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>
@@ -426,7 +426,7 @@ export function RequirementReview() {
               </button>
             </header>
             <div className="evidence-scroll">
-              <span className="evidence-label">Original client request</span>
+              <span className="evidence-label">{selectedFinding.evidenceSource ? "Clarification answer" : "Original client request"}</span>
               <HighlightedRequest
                 request={result.request}
                 finding={selectedFinding}
@@ -434,6 +434,14 @@ export function RequirementReview() {
               <div className="verification-state">
                 {evidenceLabel(verifyEvidence(result.request, selectedFinding))}
               </div>
+              {selectedFinding.evidence?.map((evidence, index) => (
+                <section key={index}>
+                  <h3>{evidence.source === "answer" ? "Clarification answer evidence" : "Request evidence"}</h3>
+                  <blockquote>{evidence.quote}</blockquote>
+                  <p>Occurrence {evidence.occurrence}</p>
+                  {evidence.source === "answer" && <p>{clarificationAnswers.find(a => a.answer_id === evidence.answer_id)?.text}</p>}
+                </section>
+              ))}
               <section>
                 <h3>Classification explanation</h3>
                 <p>{selectedFinding.explanation}</p>

@@ -14,6 +14,13 @@ export interface WorkspaceProject {
   reviewStatus: "not-started" | "in-progress" | "complete";
 }
 
+export interface RequestDetails {
+  title: string;
+  clientName: string;
+  clientEmail: string;
+  references: string[];
+}
+
 export type BriefOrigin =
   | "source-confirmed"
   | "unclear"
@@ -40,6 +47,7 @@ export interface BriefDraft {
 }
 
 export type DeliverableOrigin =
+  | "to-be-confirmed"
   | "source-confirmed"
   | "user-added"
   | "user-edited";
@@ -50,6 +58,7 @@ export interface DeliverableItem {
   description: string;
   originalTitle: string;
   originalDescription: string;
+  originalOrigin?: DeliverableOrigin;
   origin: DeliverableOrigin;
   checked: boolean;
   active: boolean;

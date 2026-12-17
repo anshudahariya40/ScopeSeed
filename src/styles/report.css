@@ -756,3 +756,10 @@
     padding: 18px;
   }
 }
+
+.report-input-box > article { margin-top: 20px; }
+.report-input-box > textarea {
+  display: block; width: 100%; margin-top: 16px; padding: 16px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); font: inherit; resize: vertical;
+}
