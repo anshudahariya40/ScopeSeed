@@ -1,5 +1,6 @@
+import { hasCondition } from "../../utils/developerWorkspace";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,7 +26,7 @@ import {
 import "../../styles/requirements.css";
 import { useWorkingIdentity } from "../../hooks/useWorkingIdentity";
 
-type ClassificationFilter = "all" | Status | "reviewed" | "not-reviewed";
+type ClassificationFilter = "all" | "excluded" | "conditional" | Status | "reviewed" | "not-reviewed";
 
 const classificationLabels: Record<Status, string> = {
   confirmed: "Confirmed",
@@ -88,10 +89,11 @@ function HighlightedRequest({
 }
 
 export function RequirementReview() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { role, config } = useWorkingIdentity();
   const {
     analysisResult,
-    clarificationAnswers,
+    clarificationAnswers, clientQuestions, sourceAnalysis,
     draftRequest,
     reviewedFindingIds,
     toggleReviewedFinding,
@@ -110,7 +112,7 @@ export function RequirementReview() {
   const [reviewFilter, setReviewFilter] =
     useState<"all" | "reviewed" | "not-reviewed">("all");
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => role === "developer" ? searchParams.get("finding") : null);
   const [clipboardStatus, setClipboardStatus] = useState("");
   const [sourceOpen, setSourceOpen] = useState(false);
   const evidenceDialog = useRef<HTMLDialogElement>(null);
@@ -131,7 +133,7 @@ export function RequirementReview() {
 
   const counts = {
     confirmed: result.findings.filter(
-      (finding) => finding.status === "confirmed",
+      (finding) => finding.status === "confirmed" && (role !== "developer" || (!finding.exclusion && !hasCondition(finding, sourceAnalysis))),
     ).length,
     unclear: result.findings.filter(
       (finding) => finding.status === "unclear",
@@ -144,7 +146,9 @@ export function RequirementReview() {
   const visibleFindings = result.findings.filter((finding) => {
     const classificationMatches =
       filter === "all" ||
-      (filter === "confirmed" && finding.status === "confirmed") ||
+      (filter === "excluded" && finding.exclusion) ||
+      (filter === "conditional" && !finding.exclusion && hasCondition(finding, sourceAnalysis)) ||
+      (filter === "confirmed" && finding.status === "confirmed" && (role !== "developer" || (!finding.exclusion && !hasCondition(finding, sourceAnalysis)))) ||
       (filter === "unclear" && finding.status === "unclear") ||
       (filter === "missing" && finding.status === "missing") ||
       (filter === "reviewed" && reviewedFindingIds.has(finding.id)) ||
@@ -172,6 +176,11 @@ export function RequirementReview() {
   function closeEvidence() {
     evidenceDialog.current?.close();
     setSelectedId(null);
+    if (searchParams.has("finding")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("finding");
+      setSearchParams(next, { replace: true });
+    }
     requestAnimationFrame(() => selectedTrigger.current?.focus());
   }
 
@@ -224,10 +233,9 @@ export function RequirementReview() {
       <header className="requirements-heading">
         <div>
           <span className="workspace-eyebrow">Evidence lens</span>
-          <h1>Understand everything. Assume nothing.</h1>
+          <h1>{role === "developer" ? "Inspect implementation requirements" : "Understand everything. Assume nothing."}</h1>
           <p>
-            Review your client's requirements and verify the original wording
-            before preparing your project brief.
+            {role === "general" ? "Review your requirements against their original wording before preparing your brief." : "Review your client's requirements and verify the original wording before preparing your project brief."}
           </p>
           <p className="role-page-guidance">
             {config.pageGuidance.requirements}
@@ -280,6 +288,11 @@ export function RequirementReview() {
         ))}
       </section>
 
+      {role === "developer" && <div className="developer-steps" role="group" aria-label="Additional requirement filters">
+        <button className="workspace-secondary-action" aria-pressed={filter === "excluded"} onClick={() => setFilter("excluded")}>Excluded requirements</button>
+        <button className="workspace-secondary-action" aria-pressed={filter === "conditional"} onClick={() => setFilter("conditional")}>Conditional wording</button>
+        <p>Conditional wording and exclusions are kept outside the confirmed-scope filter. Recorded answers still require review.</p>
+      </div>}
       <div className="requirement-tools">
         <label className="requirement-search">
           <Search size={17} aria-hidden="true" />
@@ -397,8 +410,8 @@ export function RequirementReview() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Request
         </Link>
-        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/questions" : "/workspace/brief"}>
-          {role === "freelancer" ? "Continue to Client Questions" : "Continue to Project Brief"}
+        <Link className="workspace-new-button" to={role === "developer" ? "/workspace/dependencies" : role === "freelancer" || role === "general" ? "/workspace/questions" : "/workspace/brief"}>
+          {role === "developer" ? "Continue to Dependencies" : role === "general" ? "Continue to Clarifications" : role === "freelancer" ? "Continue to Client Questions" : "Continue to Project Brief"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>
@@ -426,7 +439,7 @@ export function RequirementReview() {
               </button>
             </header>
             <div className="evidence-scroll">
-              <span className="evidence-label">{selectedFinding.evidenceSource ? "Clarification answer" : "Original client request"}</span>
+              <span className="evidence-label">{selectedFinding.evidenceSource ? "Clarification answer" : role === "general" ? "Your original request" : "Original client request"}</span>
               <HighlightedRequest
                 request={result.request}
                 finding={selectedFinding}
@@ -439,9 +452,11 @@ export function RequirementReview() {
                   <h3>{evidence.source === "answer" ? "Clarification answer evidence" : "Request evidence"}</h3>
                   <blockquote>{evidence.quote}</blockquote>
                   <p>Occurrence {evidence.occurrence}</p>
+                  {role === "developer" && <details><summary>Open exact source</summary>{evidence.source === "request" || clarificationAnswers.some(a => a.answer_id === evidence.answer_id) ? <HighlightedRequest request={evidence.source === "request" ? result.request : clarificationAnswers.find(a => a.answer_id === evidence.answer_id)!.text} finding={{ ...selectedFinding, quote: evidence.quote, evidence: [evidence], evidenceSource: undefined }} /> : <p>The original answer source is unavailable.</p>}</details>}
                   {evidence.source === "answer" && <p>{clarificationAnswers.find(a => a.answer_id === evidence.answer_id)?.text}</p>}
                 </section>
               ))}
+              {role === "developer" && clientQuestions.filter(q => q.active && q.findingId === selectedFinding.id && q.response.trim()).map(q => <section key={q.id}><h3>Related recorded answer</h3><p>{q.wording}</p><blockquote>{q.response}</blockquote><p>{q.resolution.replaceAll("-", " ")} — does not automatically confirm this requirement.</p></section>)}
               <section>
                 <h3>Classification explanation</h3>
                 <p>{selectedFinding.explanation}</p>
@@ -499,7 +514,7 @@ export function RequirementReview() {
           <header>
             <div>
               <span className="workspace-eyebrow">Exact source</span>
-              <h2 id="source-title">Original client request</h2>
+              <h2 id="source-title">{role === "general" ? "Your original request" : "Original client request"}</h2>
             </div>
             <button type="button" aria-label="Close original request" onClick={closeSource}>
               <X size={19} aria-hidden="true" />

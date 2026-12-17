@@ -1,3 +1,4 @@
+import { clearSampleWorkspace } from "../utils/clientWorkspace";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ProjectProvider } from "./ProjectContext";
@@ -21,6 +22,7 @@ export function WorkspaceModeProvider({ children }: { children: ReactNode }) {
   const [mode, update] = useState<Mode>(readMode);
   const setMode = (next: Mode) => {
     if (next?.kind === "preview" && !import.meta.env.DEV) return;
+    if (!next) clearSampleWorkspace();
     update(next);
     try { if (next) sessionStorage.setItem(key, JSON.stringify(next)); else sessionStorage.removeItem(key); } catch { /* Memory-only fallback. */ }
   };
@@ -42,7 +44,7 @@ export function WorkspaceBoundary() {
       <WorkspaceLayout banner={<div className="workspace-mode-banner" role="region" aria-label="Sample workspace controls">
         <strong>{mode.kind === "demo" ? "Demo: sample data only" : "Development preview: sample data only"}</strong>
         <span>Edits are separate from your real project. No analysis API calls.</span>
-        <button type="button" onClick={() => { if (window.confirm("Reset all sample edits? Your real project will not change.")) { setRevision(value => value + 1); navigate("/workspace"); } }}>Reset {mode.kind === "demo" ? "Demo" : "Preview"}</button>
+        <button type="button" onClick={() => { if (window.confirm("Reset all sample edits? Your real project will not change.")) { clearSampleWorkspace(); setRevision(value => value + 1); navigate("/workspace"); } }}>Reset {mode.kind === "demo" ? "Demo" : "Preview"}</button>
         <Link to={mode.kind === "demo" ? "/demo" : "/preview"} onClick={() => setMode(null)}>Exit {mode.kind === "demo" ? "Demo" : "Preview"}</Link>
       </div>} />
     </ProjectProvider>

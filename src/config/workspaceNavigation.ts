@@ -34,6 +34,8 @@ export const workspaceNavigation: WorkspaceNavGroup[] = [
     label: "Workspace",
     items: [
       { label: "Overview", href: "/workspace", icon: LayoutDashboard },
+      { label: "Assigned Projects", href: "/workspace/projects", icon: BriefcaseBusiness },
+      { label: "Dependencies", href: "/workspace/dependencies", icon: Code2 },
       { label: "New Project", href: "/workspace/new", icon: Plus },
       {
         label: "Change Requests",
@@ -98,8 +100,8 @@ export function navigationForRole(role: WorkingIdentity): WorkspaceNavGroup[] {
     freelancer: ["analyze", "requirements", "brief", "deliverables", "questions", "review", "changes"],
     agency: ["analyze", "requirements", "brief", "deliverables", "questions", "review", "changes"],
     client: ["analyze", "requirements", "questions", "changes", "review"],
-    developer: ["analyze", "requirements", "brief", "deliverables", "questions", "review"],
-    general: ["analyze", "brief", "deliverables"],
+    developer: ["projects", "analyze", "requirements", "dependencies", "brief", "deliverables", "questions", "changes", "review"],
+    general: ["analyze", "requirements", "questions", "brief", "deliverables", "review"],
   };
   const allowed = new Set(["/workspace", "/workspace/settings", "/help", "/", ...pages[role].map(page => `/workspace/${page}`)]);
   return workspaceNavigation.map(group => ({

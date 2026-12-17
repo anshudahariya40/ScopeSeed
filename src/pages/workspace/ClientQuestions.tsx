@@ -137,7 +137,7 @@ export function ClientQuestions() {
       (filter === "low" && question.priority === "low") ||
       (filter === "unassigned" && question.priority === "unassigned");
     return matchesSearch && matchesFilter;
-  }).sort((a, b) => role === "freelancer" ?
+  }).sort((a, b) => (role === "freelancer" || role === "developer") ?
     ({ high: 0, medium: 1, low: 2, unassigned: 3 }[a.priority] - { high: 0, medium: 1, low: 2, unassigned: 3 }[b.priority]) : 0);
 
   function openAdd() {
@@ -152,7 +152,7 @@ export function ClientQuestions() {
   function addQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!newWording.trim()) {
-      setFormError("Enter a client question.");
+      setFormError(role === "general" ? "Enter a clarification question." : "Enter a client question.");
       return;
     }
     const question: ClientQuestion = {
@@ -175,7 +175,7 @@ export function ClientQuestions() {
   function saveQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editQuestion || !editQuestion.wording.trim()) {
-      setFormError("Enter a client question.");
+      setFormError(role === "general" ? "Enter a clarification question." : "Enter a client question.");
       return;
     }
     const next: ClientQuestion = {
@@ -255,7 +255,7 @@ export function ClientQuestions() {
 
   function formatQuestions(questions: ClientQuestion[]) {
     return [
-      "CLIENT CLARIFICATION QUESTIONS",
+      role === "general" ? "MY CLARIFICATION QUESTIONS" : "CLIENT CLARIFICATION QUESTIONS",
       "",
       ...questions.map((question, index) => `${index + 1}. ${question.wording}`),
       "",
@@ -265,7 +265,7 @@ export function ClientQuestions() {
 
   return (
     <div className="client-questions-page">
-      {role === "freelancer" && <FreelancerReanalysis />}
+      {(role === "freelancer" || role === "general") && <FreelancerReanalysis />}
       <ol className="questions-workflow" aria-label="Project workflow">
         {["Request", "Requirements", "Brief", "Review"].map((stage) => (
           <li key={stage}>{stage}</li>
@@ -275,7 +275,7 @@ export function ClientQuestions() {
       <header className="questions-heading">
         <div>
           <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
-          <h1>Ask the right questions before building.</h1>
+          <h1>{role === "general" ? "Clarify what is still open" : "Ask the right questions before building."}</h1>
           <p>Resolve uncertainty before committing to project scope.</p>
           <p className="role-page-guidance">{config.pageGuidance.questions}</p>
         </div>
@@ -463,11 +463,11 @@ export function ClientQuestions() {
                   )}
 
                   {canAnswerQuestions ? <label className="question-response">
-                    Client response — recorded manually
+                    {role === "general" ? "Your answer — saved as you type" : "Client response — recorded manually"}
                     <textarea
                       value={question.response}
                       rows={4}
-                      placeholder="Record what the client clarified..."
+                      placeholder={role === "general" ? "Write what you know, or say what is still uncertain…" : "Record what the client clarified..."}
                       onChange={(event) => {
                         const response = event.target.value;
                         updateClientQuestion({
@@ -558,8 +558,8 @@ export function ClientQuestions() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Deliverables
         </Link>
-        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/brief" : "/workspace/review"}>
-          {role === "freelancer" ? "Continue to Project Brief" : "Continue to Review"}
+        <Link className="workspace-new-button" to={role === "freelancer" || role === "general" ? "/workspace/brief" : "/workspace/review"}>
+          {role === "general" ? "Continue to My Brief" : role === "freelancer" ? "Continue to Project Brief" : "Continue to Review"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>

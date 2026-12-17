@@ -200,15 +200,15 @@ export const adaptiveWorkspace: Record<
     },
   },
   general: {
-    heading: "Make your next project clear.",
+    heading: "What would you like to clarify?",
     description:
-      "Start with a client message. Build with better understanding.",
+      "Turn your ideas and notes into requirements you can review.",
     guidance: "Use the complete workflow to clarify scope and open decisions.",
     accent: "#32B8AE",
     accentSoft: "#77E8C5",
     accentSurface: "#124B5C",
     accentHighlight: "#E1F2F0",
-    primaryAction: "Start a New Project",
+    primaryAction: "New Analysis",
     shortcuts: [
       { label: "Analyze Request", href: "/workspace/analyze" },
       { label: "Requirement Review", href: "/workspace/requirements" },
@@ -216,7 +216,7 @@ export const adaptiveWorkspace: Record<
       { label: "Final Review", href: "/workspace/review" },
     ],
     pageGuidance: {
-      analyze: "Paste the original client message or project description.",
+      analyze: "Describe your idea or paste the original notes. Keep the wording that matters.",
       requirements: "Review confirmed, unclear and missing information.",
       brief: "Turn the reviewed requirements into an editable project draft.",
       deliverables: "Keep confirmed scope separate from open decisions.",
@@ -231,9 +231,8 @@ export const adaptiveWorkspace: Record<
       "createClarificationQuestions",
       "answerClarificationQuestions",
       "recordProjectQuestion",
-      "requestScopeChange",
       "copyProfessionalPackage",
     ],
-    navigationLabels: {},
+    navigationLabels: { "/workspace": "Overview", "/workspace/analyze": "New Analysis", "/workspace/requirements": "Requirements", "/workspace/questions": "Clarifications", "/workspace/brief": "My Brief", "/workspace/deliverables": "Checklist", "/workspace/review": "Review & Copy" },
   },
 };

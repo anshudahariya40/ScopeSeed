@@ -1,3 +1,4 @@
+import { demoFreelancer } from "../utils/clientWorkspace";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, FolderPlus, Inbox } from "lucide-react";
@@ -10,7 +11,7 @@ import { GuestRegistrationDialog } from "./GuestRegistrationDialog";
 export function FreelancerOverview() {
   const { preferences } = useWorkspacePreferences();
   const { project, briefDraft, requestDetails, clientQuestions, changeRequests, humanReviewItems,
-    reviewedFindingIds, analysisResult, isSample, demoRequestStatus, setDemoRequestStatus, clearProject, draftRequest } = useProject();
+    reviewedFindingIds, analysisResult, isSample, clientWorkspace, demoRequestStatus, setDemoRequestStatus, clearProject, draftRequest } = useProject();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [copyStatus, setCopyStatus] = useState("");
@@ -43,14 +44,14 @@ export function FreelancerOverview() {
     </dl>
     <section className="freelancer-connection" aria-labelledby="connection-title"><div><h2 id="connection-title">Client connection code</h2>
       <p>{isSample ? "Demo code only. It cannot connect real client accounts." : "Client connections are not available yet. No connection code has been issued."}</p></div>
-      {isSample && <div><code>DEMO-FREELANCER</code> <button className="workspace-secondary-action" onClick={async () => {
-        try { await navigator.clipboard.writeText("DEMO-FREELANCER"); setCopyStatus("Demo code copied."); }
+      {isSample && <div><code>{demoFreelancer.code}</code> <button className="workspace-secondary-action" onClick={async () => {
+        try { await navigator.clipboard.writeText(demoFreelancer.code); setCopyStatus("Demo code copied."); }
         catch { setCopyStatus("Clipboard unavailable. Select and copy DEMO-FREELANCER above."); }
       }}><Copy size={16} aria-hidden="true" />Copy demo code</button><p role="status">{copyStatus}</p></div>}</section>
     <div className="freelancer-columns"><section className="freelancer-projects" aria-labelledby="projects-title">
-      <h2 id="projects-title">Recent projects</h2><p className="freelancer-note">This tab holds one project. Copy your work before reloading or starting another.</p>
+      <h2 id="projects-title">Recent projects</h2><p className="freelancer-note">{isSample ? "This sample project is shared between demo roles and saved in this tab until reset or exit." : "This tab holds one project. Copy your work before reloading or starting another."}</p>
       {project && <div className="freelancer-filters"><label>Search projects<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Project or client name" /></label>
-        <label>Status<select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All statuses</option><option value="in-progress">In progress</option><option value="reviewed">Human-reviewed</option></select></label></div>}
+        <label>Status<select aria-label="Project status" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All statuses</option><option value="in-progress">In progress</option><option value="reviewed">Human-reviewed</option></select></label></div>}
       {visible ? <article className="freelancer-project-row"><div><h3>{title}</h3><p>{requestDetails.clientName || "No client details added"} · {reviewComplete ? "Human-reviewed draft" : "In progress"}</p></div>
         <Link className="workspace-secondary-action" to={`/workspace/${resume}`}>Resume project<ArrowRight size={16} aria-hidden="true" /></Link></article>
         : <div className="freelancer-empty"><Inbox size={24} aria-hidden="true" /><h3>{project ? "No matching project" : "Start with a client request"}</h3><p>{project ? "Adjust your search or status filter." : "Add the original message, review its evidence, and turn the findings into an editable brief."}</p>
@@ -64,6 +65,7 @@ export function FreelancerOverview() {
       </ul> : <p>Analyze a request to see the decisions that need your attention.</p>}
     </section></div>
     <section className="freelancer-incoming" aria-labelledby="incoming-title"><h2 id="incoming-title">Incoming client requests</h2>
+      {isSample && clientWorkspace.submitted && <p>Client submission received in this demo. {clientWorkspace.submitted.deadline && `Requested deadline: ${clientWorkspace.submitted.deadline}. `}{clientWorkspace.submitted.budget && `Budget: ${clientWorkspace.submitted.budget}. `}{clientWorkspace.answersSubmitted && "Client answers are ready in Questions."}{clientWorkspace.scopeConfirmed && "Client marked the sample scope as reviewed."}</p>}
       {isSample && project ? <><p className="freelancer-note">Isolated demonstration · request for the sample project · Status: <strong>{demoRequestStatus}</strong></p>
         <details><summary>View original client message</summary><blockquote>{project.originalRequest}</blockquote></details>
         <div className="workspace-inline-actions">{demoRequestStatus !== "accepted" && <button className="workspace-secondary-action" onClick={() => setDemoRequestStatus("accepted")}>Accept sample request</button>}
