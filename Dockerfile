@@ -8,7 +8,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM node:24-slim AS api
+FROM node:24-bookworm-slim AS api
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -21,7 +21,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY requirements.txt ./
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip ffmpeg libgomp1 \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip ffmpeg libgomp1 build-essential \
     && python3 -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --upgrade pip \
     && /opt/venv/bin/python -m pip install -r requirements.txt \
