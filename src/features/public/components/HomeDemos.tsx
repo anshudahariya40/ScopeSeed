@@ -1,5 +1,6 @@
 import { GuestRegistrationDialog } from "../../auth/components/GuestRegistrationDialog";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent } from "react";
+import { Mic, Square } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   findings,
@@ -244,6 +245,19 @@ function PromptInputPanel({ id }: { id: string }) {
   const [references, setReferences] = useState<string[]>(savedDraft.references);
   const [linkMessage, setLinkMessage] = useState<SourceMessage | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceInitialTextRef = useRef("");
+  const voiceRequestRef = useRef<Promise<void>>(Promise.resolve());
+  const speechRecognitionRef = useRef<{
+    continuous: boolean;
+    interimResults: boolean;
+    lang: string;
+    start: () => void;
+    stop: () => void;
+  } | null>(null);
+  const liveVoiceTextRef = useRef("");
 
   const registrationDialog = useRef<HTMLDialogElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
@@ -334,6 +348,78 @@ function PromptInputPanel({ id }: { id: string }) {
     }
   }
 
+  async function handleVoiceFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const fileName = file.name.toLowerCase();
+    const supported =
+      file.type.startsWith("audio/") ||
+      [".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".webm"].some((extension) =>
+        fileName.endsWith(extension),
+      );
+    if (!supported) {
+      setUploadMessage({
+        kind: "error",
+        text: "Choose MP3, WAV, M4A, OGG, FLAC, AAC, or WebM.",
+      });
+      input.value = "";
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadMessage({
+        kind: "error",
+        text: "Choose a voice recording smaller than 25 MB.",
+      });
+      input.value = "";
+      return;
+    }
+
+    setUploadMessage(null);
+    setIsReadingFile(true);
+    try {
+      const form = new FormData();
+      form.append("audio", file, file.name);
+      const response = await fetch("/api/source/voice/transcribe", {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(120000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        detail?: string;
+        error?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(
+          result?.detail || result?.error || "Voice transcription failed.",
+        );
+      }
+      if (!result?.text) throw new Error("No speech could be recognized.");
+      const voiceText = result.text;
+      setRequestText((current) =>
+        current.trim() ? `${current.trim()} ${voiceText}` : voiceText,
+      );
+      setSourceFileName(file.name);
+      setUploadMessage({
+        kind: "success",
+        text: `Voice text extracted from ${file.name}.`,
+      });
+    } catch (error) {
+      setUploadMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Voice transcription failed.",
+      });
+    } finally {
+      setIsReadingFile(false);
+      input.value = "";
+    }
+  }
+
   function updateRequestText(value: string) {
     setRequestText(value);
     setUploadMessage(null);
@@ -373,71 +459,279 @@ function PromptInputPanel({ id }: { id: string }) {
       return;
     }
 
-    if (
-      /^(drive\.google\.com|docs\.google\.com|sheets\.google\.com|slides\.google\.com)$/i.test(
-        url.hostname,
-      )
-    ) {
-      setIsReadingFile(true);
-      setLinkMessage(null);
-      try {
-        const response = await fetch("/api/source/fetch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: url.href }),
-          signal: AbortSignal.timeout(20000),
-        });
-        const result = (await response.json().catch(() => null)) as {
-          text?: string;
-          error?: string;
-        } | null;
-        if (!response.ok)
-          throw new Error(
-            result?.error || "The Google Drive file could not be fetched.",
-          );
-        if (!result?.text)
-          throw new Error(
-            "No readable text was found in this Google Drive file.",
-          );
-        const sourceText = result.text;
-        setRequestText((current) =>
-          current.trim() ? `${current.trim()}\n\n${sourceText}` : sourceText,
+    setIsReadingFile(true);
+    setLinkMessage(null);
+    try {
+      const response = await fetch("/api/source/fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.href }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        error?: string;
+        detail?: string;
+      } | null;
+      if (!response.ok)
+        throw new Error(
+          result?.detail || result?.error || "The source URL could not be fetched.",
         );
-        setReferences((current) =>
-          current.includes(url.href) ? current : [...current, url.href],
-        );
-        setLinkValue("");
-        setSourceFileName(url.hostname);
-        setLinkMessage({
-          kind: "success",
-          text: "Google Drive text added to the source box.",
-        });
-      } catch (error) {
-        setLinkMessage({
-          kind: "error",
-          text:
-            error instanceof Error
-              ? error.message
-              : "The Google Drive file could not be fetched.",
-        });
-      } finally {
-        setIsReadingFile(false);
-      }
-      return;
+      if (!result?.text)
+        throw new Error("No readable text was found at this source.");
+      const sourceText = result.text;
+      setRequestText((current) =>
+        current.trim() ? `${current.trim()}\n\n${sourceText}` : sourceText,
+      );
+      setReferences((current) =>
+        current.includes(url.href) ? current : [...current, url.href],
+      );
+      setLinkValue("");
+      setSourceFileName(url.hostname);
+      setLinkMessage({
+        kind: "success",
+        text: "Source text added to the source box.",
+      });
+    } catch (error) {
+      setLinkMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "The source URL could not be fetched.",
+      });
+    } finally {
+      setIsReadingFile(false);
     }
-
-    setReferences((current) =>
-      current.includes(url.href) ? current : [...current, url.href],
-    );
-    setLinkValue("");
-    setLinkMessage({
-      kind: "success",
-      text: "Link saved as a reference. Page content is not fetched.",
-    });
   }
 
   function removeLinkReference(reference: string) {
     setReferences((current) => current.filter((item) => item !== reference));
+  }
+
+  function directSourceUrl(value: string): URL | null {
+    const trimmed = value.trim();
+    if (!/^https?:\/\//i.test(trimmed) || /\s/.test(trimmed)) return null;
+    try {
+      const url = new URL(trimmed);
+      return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchSourceText(url: URL): Promise<{ text: string; href: string }> {
+    setIsReadingFile(true);
+    setUploadMessage(null);
+    try {
+      const response = await fetch("/api/source/fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.href }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        text?: string;
+        error?: string;
+        detail?: string;
+      } | null;
+      if (!response.ok) {
+        throw new Error(
+          result?.detail || result?.error || "The source URL could not be fetched.",
+        );
+      }
+      if (!result?.text) throw new Error("No readable text was found at this source.");
+      return { text: result.text, href: url.href };
+    } finally {
+      setIsReadingFile(false);
+    }
+  }
+
+  async function handlePromptPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = event.clipboardData.getData("text").trim();
+    const url = directSourceUrl(pasted);
+    if (!url || requestText.trim()) return;
+    event.preventDefault();
+    try {
+      const source = await fetchSourceText(url);
+      setRequestText(source.text);
+      setSourceFileName(url.hostname);
+      setReferences((current) =>
+        current.includes(source.href) ? current : [...current, source.href],
+      );
+      setUploadMessage({
+        kind: "success",
+        text: "URL content added to the source text box.",
+      });
+    } catch (error) {
+      setUploadMessage({
+        kind: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "The source URL could not be fetched.",
+      });
+    }
+  }
+
+  async function toggleVoiceInput() {
+      if (isListening) {
+        mediaRecorderRef.current?.stop();
+        if (speechRecognitionRef.current) {
+          speechRecognitionRef.current.stop();
+          speechRecognitionRef.current = null;
+        }
+        setIsListening(false);
+        return;
+      }
+      const speechWindow = window as unknown as {
+        SpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          start: () => void;
+          stop: () => void;
+          onresult: ((event: {
+            resultIndex: number;
+            results: ArrayLike<{
+              isFinal: boolean;
+              0: { transcript: string };
+            }>;
+          }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+        };
+        webkitSpeechRecognition?: new () => {
+          continuous: boolean;
+          interimResults: boolean;
+          lang: string;
+          start: () => void;
+          stop: () => void;
+          onresult: ((event: {
+            resultIndex: number;
+            results: ArrayLike<{
+              isFinal: boolean;
+              0: { transcript: string };
+            }>;
+          }) => void) | null;
+          onerror: (() => void) | null;
+          onend: (() => void) | null;
+        };
+      };
+      const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+      if (Recognition) {
+        const recognition = new Recognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+        voiceInitialTextRef.current = requestText;
+        liveVoiceTextRef.current = "";
+        recognition.onresult = (event) => {
+          let liveInterim = "";
+          for (let index = event.resultIndex; index < event.results.length; index += 1) {
+            const phrase = event.results[index][0].transcript.trim();
+            if (event.results[index].isFinal) {
+              liveVoiceTextRef.current = `${liveVoiceTextRef.current} ${phrase}`.trim();
+            } else {
+              liveInterim += `${phrase} `;
+            }
+          }
+          const spoken = `${liveVoiceTextRef.current} ${liveInterim}`.trim();
+          setRequestText(
+            voiceInitialTextRef.current.trim()
+              ? `${voiceInitialTextRef.current.trim()} ${spoken}`.trim()
+              : spoken,
+          );
+        };
+        recognition.onerror = () => {
+          setUploadMessage({
+            kind: "error",
+            text: "Live voice recognition stopped. Check microphone permission.",
+          });
+        };
+        recognition.onend = () => {
+          if (speechRecognitionRef.current === recognition) {
+            try { recognition.start(); } catch { /* Recognition may already be restarting. */ }
+          }
+        };
+        speechRecognitionRef.current = recognition;
+        try {
+          recognition.start();
+          setIsListening(true);
+          setUploadMessage(null);
+          return;
+        } catch {
+          speechRecognitionRef.current = null;
+        }
+      }
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        setUploadMessage({
+          kind: "error",
+          text: "Voice input is not supported by this browser.",
+        });
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        voiceChunksRef.current = [];
+        voiceInitialTextRef.current = requestText;
+        let latestVoiceChunk = 0;
+        recorder.ondataavailable = (event) => {
+          if (!event.data.size) return;
+          const chunkIndex = voiceChunksRef.current.length;
+          voiceChunksRef.current.push(event.data);
+          if (chunkIndex < latestVoiceChunk) return;
+          latestVoiceChunk = chunkIndex + 1;
+          const recording = new Blob([event.data], {
+            type: recorder.mimeType || "audio/webm",
+          });
+          voiceRequestRef.current = voiceRequestRef.current.then(async () => {
+            try {
+              const form = new FormData();
+              form.append("audio", recording, "voice-live.webm");
+              const response = await fetch("/api/source/voice/transcribe", {
+                method: "POST",
+                body: form,
+                signal: AbortSignal.timeout(120000),
+              });
+              const result = (await response.json().catch(() => null)) as {
+                text?: string;
+                detail?: string;
+              } | null;
+              if (!response.ok || !result?.text) return;
+              setRequestText(
+                voiceInitialTextRef.current.trim()
+                  ? `${voiceInitialTextRef.current.trim()} ${result.text}`
+                  : result.text,
+              );
+            } catch {
+              // Keep recording if one rolling transcription request is delayed or fails.
+            }
+          });
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((track) => track.stop());
+          setIsListening(false);
+          await voiceRequestRef.current;
+          setUploadMessage({
+            kind: "success",
+            text: "Voice recording complete.",
+          });
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start(1400);
+        setIsListening(true);
+        setUploadMessage(null);
+      } catch (error) {
+        setUploadMessage({
+          kind: "error",
+          text:
+            error instanceof Error
+              ? `Microphone access failed: ${error.message}`
+              : "Microphone access failed.",
+        });
+      }
   }
 
   async function submitReport() {
@@ -468,12 +762,23 @@ function PromptInputPanel({ id }: { id: string }) {
     submitting.current = true;
     setIsSubmitting(true);
     try {
-      const analysis: PromptAnalysis = requestText.trim()
-        ? await analyzeGuestRequest(requestText)
-        : createEmptyPromptAnalysis(requestText);
+      let sourceText = requestText;
+      const directUrl = directSourceUrl(requestText);
+      if (directUrl) {
+        const source = await fetchSourceText(directUrl);
+        sourceText = source.text;
+        setRequestText(sourceText);
+        setSourceFileName(directUrl.hostname);
+        setReferences((current) =>
+          current.includes(source.href) ? current : [...current, source.href],
+        );
+      }
+      const analysis: PromptAnalysis = sourceText.trim()
+        ? await analyzeGuestRequest(sourceText)
+        : createEmptyPromptAnalysis(sourceText);
       navigate(routes.report.href, {
         state: {
-          requestText,
+          requestText: sourceText,
           references,
           sourceFileName,
           clarificationAnswers: [],
@@ -501,6 +806,7 @@ function PromptInputPanel({ id }: { id: string }) {
 
   const fileInputId = `${id}-source`;
   const linkInputId = `${id}-link`;
+  const voiceInputId = `${id}-voice`;
 
   return (
     <div className="quality-flow">
@@ -536,24 +842,37 @@ function PromptInputPanel({ id }: { id: string }) {
           className="quality-prompt-input"
           value={requestText}
           onChange={(event) => updateRequestText(event.currentTarget.value)}
-          placeholder="Paste the prompt you want ScopeSeed to evaluate..."
+          onPaste={handlePromptPaste}
+          placeholder="Paste prompt text or a public website/Google Drive URL..."
           rows={7}
           disabled={isReadingFile || isSubmitting}
         />
         <div className="quality-text-actions">
           <span>{requestText.length} characters</span>
-          <button
-            type="button"
-            className="quality-clear-button"
-            onClick={clearPrompt}
-            disabled={
-              (!requestText && !references.length && !linkValue) ||
-              isReadingFile ||
-              isSubmitting
-            }
-          >
-            Clear
-          </button>
+          <div className="quality-text-action-buttons">
+            <button
+              type="button"
+              className={`quality-mic-button${isListening ? " listening" : ""}`}
+              onClick={() => void toggleVoiceInput()}
+              disabled={isReadingFile || isSubmitting}
+              aria-label={isListening ? "Stop voice recording" : "Start voice input"}
+              title={isListening ? "Stop and transcribe" : "Voice input"}
+            >
+              {isListening ? <Square size={16} /> : <Mic size={17} />}
+            </button>
+            <button
+              type="button"
+              className="quality-clear-button"
+              onClick={clearPrompt}
+              disabled={
+                (!requestText && !references.length && !linkValue) ||
+                isReadingFile ||
+                isSubmitting
+              }
+            >
+              Clear
+            </button>
+          </div>
         </div>
         <div className="quality-source-grid">
           <div className="quality-source-option">
@@ -615,6 +934,31 @@ function PromptInputPanel({ id }: { id: string }) {
               >
                 Add link
               </button>
+            </div>
+          </div>
+          <div className="quality-source-option">
+            <label className="quality-field-label" htmlFor={voiceInputId}>
+              Upload voice recording
+            </label>
+            <p className="quality-source-help">
+              MP3, WAV, M4A, OGG, FLAC, AAC or WebM · up to 25 MB
+            </p>
+            <div className="quality-upload-control">
+              <label
+                className="button secondary quality-upload-button"
+                htmlFor={voiceInputId}
+              >
+                Upload voice
+              </label>
+              <input
+                id={voiceInputId}
+                className="quality-file-input"
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm"
+                onChange={handleVoiceFileChange}
+                disabled={isReadingFile || isSubmitting}
+                aria-label="Upload a voice recording"
+              />
             </div>
           </div>
         </div>

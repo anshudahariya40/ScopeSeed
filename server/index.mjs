@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { spawn } from "node:child_process";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { serveStatic } from "./static.mjs";
 import { AnalysisError, analyzePromptWithProviders } from "./analysis.mjs";
@@ -99,9 +100,58 @@ async function readJsonBody(request) {
   }
 }
 
+async function readRawBody(request, limitBytes) {
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+    if (totalBytes > limitBytes) {
+      throw new RequestError("Voice recording is too large.", 413);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 const server = createServer(async (request, response) => {
   if (request.url === "/health" && request.method === "GET") {
     sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
+  if (request.url === "/api/source/voice/transcribe" && request.method === "POST") {
+    try {
+      const contentType = request.headers["content-type"];
+      if (!contentType?.startsWith("multipart/form-data")) {
+        throw new RequestError("Voice audio must use multipart/form-data.", 415);
+      }
+      const pythonApi = process.env.PYTHON_SOURCE_API_URL?.replace(/\/$/, "");
+      if (!pythonApi) {
+        throw new RequestError("Voice transcription service is not configured.", 503);
+      }
+      const audio = await readRawBody(request, 25 * 1024 * 1024);
+      const pythonResponse = await fetch(`${pythonApi}/voice/transcribe`, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: audio,
+        signal: AbortSignal.timeout(120000),
+      });
+      const pythonResult = await pythonResponse.json().catch(() => null);
+      if (!pythonResponse.ok) {
+        const detail =
+          typeof pythonResult?.detail === "string"
+            ? pythonResult.detail
+            : "Voice transcription failed.";
+        throw new RequestError(detail, pythonResponse.status);
+      }
+      sendJson(response, 200, { text: pythonResult?.text ?? "" });
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.statusCode, { error: error.message });
+        return;
+      }
+      sendJson(response, 502, { error: "Voice transcription could not be completed." });
+    }
     return;
   }
 
@@ -114,13 +164,33 @@ const server = createServer(async (request, response) => {
       const url = typeof body?.url === "string" ? body.url.trim() : "";
       if (!url)
         throw new RequestError(
-          "Enter a Google Drive or Google Docs link.",
+          "Enter a website or Google Drive link.",
           400,
         );
-      const text = await fetchGoogleSource(url);
+      let text = "";
+      const pythonApi = process.env.PYTHON_SOURCE_API_URL?.replace(/\/$/, "");
+      if (pythonApi) {
+        const pythonResponse = await fetch(`${pythonApi}/source/fetch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: AbortSignal.timeout(25000),
+        });
+        const pythonResult = await pythonResponse.json().catch(() => null);
+        if (!pythonResponse.ok) {
+          const detail =
+            typeof pythonResult?.detail === "string"
+              ? pythonResult.detail
+              : "The source URL could not be fetched.";
+          throw new RequestError(detail, pythonResponse.status === 422 ? 422 : 502);
+        }
+        text = typeof pythonResult?.text === "string" ? pythonResult.text : "";
+      } else {
+        text = await fetchGoogleSource(url);
+      }
       if (!text?.trim())
         throw new RequestError(
-          "No readable text was found in this Google Drive file.",
+          "No readable text was found at this source.",
           422,
         );
       const sourceText =
@@ -369,6 +439,33 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
+let sourceApiChild = null;
+if (process.env.SOURCE_API_AUTO_START === "true") {
+  const pythonExecutable =
+    process.env.PYTHON_EXECUTABLE ||
+    (process.platform === "win32" ? "python" : "python3");
+  sourceApiChild = spawn(
+    pythonExecutable,
+    [
+      "-m",
+      "uvicorn",
+      "server.source_api:app",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8000",
+    ],
+    {
+      cwd: process.cwd(),
+      stdio: "inherit",
+      env: process.env,
+    },
+  );
+  sourceApiChild.on("error", (error) => {
+    console.error("Could not start the Python source extraction API.", error);
+  });
+}
+
 initializeAuthStore()
   .then(async () => {
     const demoPasswordRecord = hashPassword(demoPassword);
@@ -398,4 +495,5 @@ initializeAuthStore()
 process.on("SIGINT", async () => {
   server.close();
   await closeAuthStore();
+  sourceApiChild?.kill();
 });
