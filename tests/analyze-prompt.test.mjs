@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzePrompt } from "../src/utils/analyzePrompt.ts";
+import { analyzePrompt } from "../src/shared/utils/analyzePrompt.ts";
 
 test("homepage analysis request forwards the exact prompt and clarification answers", async () => {
   const prompt = "Build a portfolio website.";

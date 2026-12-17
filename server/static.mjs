@@ -21,28 +21,37 @@ export async function serveStatic(request, response, directory = root) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    pathname = decodeURIComponent(
+      new URL(request.url, "http://localhost").pathname,
+    );
   } catch {
     return false;
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) return false;
   if (pathname.includes("\\") || pathname.includes("\0")) return false;
-  let file = resolve(directory, `.${pathname}`);
-  if (file !== resolve(directory) && !file.startsWith(resolve(directory) + sep)) return false;
-  if (pathname === "/") file = resolve(directory, "index.html");
+  const staticRoot = resolve(directory);
+  let file = resolve(staticRoot, `.${pathname}`);
+  if (file !== staticRoot && !file.startsWith(staticRoot + sep)) return false;
+  if (pathname === "/") file = resolve(staticRoot, "index.html");
   try {
     let body;
     try {
       body = await readFile(file);
     } catch (error) {
-      if (!["ENOENT", "EISDIR"].includes(error.code) || extname(pathname)) return false;
-      file = resolve(directory, "index.html");
+      if (!["ENOENT", "EISDIR"].includes(error.code) || extname(pathname))
+        return false;
+      file = resolve(staticRoot, "index.html");
       body = await readFile(file);
     }
+    const fingerprintedAsset = /^\/assets\/[^/]+-[\w-]{8}\.[\w.]+$/.test(
+      pathname,
+    );
     response.writeHead(200, {
       "content-type": types[extname(file)] ?? "application/octet-stream",
       "content-length": body.length,
-      "cache-control": "no-cache",
+      "cache-control": fingerprintedAsset
+        ? "public, max-age=31536000, immutable"
+        : "no-cache",
       "x-content-type-options": "nosniff",
     });
     response.end(request.method === "HEAD" ? undefined : body);

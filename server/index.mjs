@@ -1,23 +1,33 @@
 import { createServer } from "node:http";
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { serveStatic } from "./static.mjs";
+import { AnalysisError, analyzePromptWithProviders } from "./analysis.mjs";
 import {
-  AnalysisError,
-  analyzePromptWithGemini,
-  GEMINI_MODEL,
-} from "./analysis.mjs";
+  persistentAuth,
+  initializeAuthStore,
+  findAuthUserByEmail,
+  createAuthUser,
+  createAuthSession,
+  findAuthSession,
+  deleteAuthSession,
+  ensureDemoAccount,
+  closeAuthStore,
+} from "./auth-store.mjs";
+import { fetchGoogleSource } from "./source-fetch.mjs";
 
 const port = Number(process.env.PORT ?? 3001);
 const maxBodyBytes = 200_000;
 const maxPromptLength = 50_000;
-const otpLifetimeMs = 10 * 60 * 1000;
 const sessionLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 const allowedOrigin =
-  process.env.ALLOWED_ORIGIN || process.env.RENDER_EXTERNAL_URL || "http://127.0.0.1:5173";
+  process.env.ALLOWED_ORIGIN ||
+  process.env.RENDER_EXTERNAL_URL ||
+  "http://127.0.0.1:5173";
 const host = process.env.HOST ?? "127.0.0.1";
-const otpChallenges = new Map();
 const authUsers = new Map();
 const authSessions = new Map();
+const demoEmail = "demo@scopeseed.com";
+const demoPassword = "DemoPass123!";
 
 function parseCookies(request) {
   const cookies = {};
@@ -37,74 +47,22 @@ function setSessionCookie(response, sessionId) {
   );
 }
 
-function normalizePhone(value) {
+function normalizeEmail(value) {
   if (typeof value !== "string") return null;
-  const phone = value.trim();
-  return /^\+[1-9]\d{7,14}$/.test(phone) ? phone : null;
+  const email = value.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
-function otpHash(phone, code) {
-  return createHash("sha256").update(`${phone}:${code}`).digest();
+function hashPassword(password, salt = randomBytes(16).toString("base64")) {
+  const hash = scryptSync(password, salt, 64).toString("base64");
+  return { salt, hash };
 }
 
-function verifyOtpCode(phone, code) {
-  const challenge = otpChallenges.get(phone);
-  if (!challenge) return "No active verification code. Request a new code.";
-  if (Date.now() > challenge.expiresAt) {
-    otpChallenges.delete(phone);
-    return "The verification code has expired. Request a new code.";
-  }
-  if (challenge.attempts >= 5) {
-    otpChallenges.delete(phone);
-    return "Too many incorrect attempts. Request a new code.";
-  }
-  challenge.attempts += 1;
-  const actual = otpHash(phone, code);
-  if (actual.length !== challenge.hash.length || !timingSafeEqual(actual, challenge.hash)) {
-    return "The verification code is incorrect.";
-  }
-  otpChallenges.delete(phone);
-  return null;
-}
-
-async function sendOtpSms(phone, code) {
-  const apiKey = process.env.TEXTBEE_API_KEY?.trim();
-  if (!apiKey) throw new RequestError("SMS verification is not configured on the server.", 503);
-
-  const base = (process.env.TEXTBEE_BASE_URL || "https://api.textbee.dev/api/v1").replace(/\/$/, "");
-  const response = await fetch(`${base}/gateway/send-sms`, {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      recipients: [phone],
-      message: `Your ScopeSeed verification code is ${code}. It expires in 10 minutes.`,
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-
-  if (!response.ok) {
-    console.error("TextBee rejected an OTP send.", response.status);
-    if (response.status === 401) {
-      throw new RequestError("TextBee rejected the API key. Verify TEXTBEE_API_KEY on the server.", 502);
-    }
-    if (response.status === 429) {
-      throw new RequestError("TextBee message limits have been reached. Check the account plan.", 429);
-    }
-    throw new RequestError("The verification SMS could not be sent. Try again later.", 502);
-  }
-
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    throw new RequestError("TextBee returned an invalid send response.", 502);
-  }
-  if (result?.data?.success !== true) {
-    throw new RequestError("TextBee did not accept the verification SMS.", 502);
-  }
+function verifyPassword(password, stored) {
+  if (!stored?.salt || !stored?.hash) return false;
+  const actual = scryptSync(password, stored.salt, 64);
+  const expected = Buffer.from(stored.hash, "base64");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 class RequestError extends Error {
@@ -147,6 +105,44 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.url === "/api/source/fetch" && request.method === "POST") {
+    try {
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      const url = typeof body?.url === "string" ? body.url.trim() : "";
+      if (!url)
+        throw new RequestError(
+          "Enter a Google Drive or Google Docs link.",
+          400,
+        );
+      const text = await fetchGoogleSource(url);
+      if (!text?.trim())
+        throw new RequestError(
+          "No readable text was found in this Google Drive file.",
+          422,
+        );
+      const sourceText =
+        text.length > maxPromptLength
+          ? `${text.slice(0, maxPromptLength)}\n\n[Source text truncated to 50,000 characters.]`
+          : text;
+      sendJson(response, 200, { text: sourceText });
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.statusCode, { error: error.message });
+        return;
+      }
+      sendJson(response, 502, {
+        error:
+          error instanceof Error
+            ? error.message
+            : "The Google Drive file could not be fetched.",
+      });
+    }
+    return;
+  }
+
   if (request.url?.startsWith("/api/auth/")) {
     const origin = request.headers.origin;
     if (origin && origin !== allowedOrigin) {
@@ -157,82 +153,74 @@ const server = createServer(async (request, response) => {
 
   if (request.url === "/api/auth/session" && request.method === "GET") {
     const sessionId = parseCookies(request).scopeseed_session;
-    const session = sessionId ? authSessions.get(sessionId) : null;
-    if (!session || session.expiresAt <= Date.now()) {
-      if (sessionId) authSessions.delete(sessionId);
+    let session = null;
+    if (sessionId) {
+      session = persistentAuth
+        ? await findAuthSession(sessionId).catch(() => null)
+        : authSessions.get(sessionId);
+    }
+    if (!session || (!persistentAuth && session.expiresAt <= Date.now())) {
+      if (sessionId && !persistentAuth) authSessions.delete(sessionId);
       sendJson(response, 401, { error: "Not authenticated." });
       return;
     }
-    sendJson(response, 200, { user: session.user });
+    sendJson(response, 200, { user: persistentAuth ? session : session.user });
     return;
   }
 
-  if (request.url === "/api/auth/otp/request" && request.method === "POST") {
+  if (request.url === "/api/auth/register" && request.method === "POST") {
     try {
       if (!request.headers["content-type"]?.startsWith("application/json")) {
         throw new RequestError("Content-Type must be application/json.", 415);
       }
       const body = await readJsonBody(request);
-      const phone = normalizePhone(body?.phone);
-      if (!phone) throw new RequestError("Enter a valid international phone number.", 400);
-      const code = String(randomInt(100000, 1000000));
-      otpChallenges.set(phone, {
-        hash: otpHash(phone, code),
-        expiresAt: Date.now() + otpLifetimeMs,
-        attempts: 0,
-      });
-      try {
-        await sendOtpSms(phone, code);
-      } catch (error) {
-        if (error instanceof RequestError) otpChallenges.delete(phone);
-        throw error;
+      const email = normalizeEmail(body?.email);
+      if (!email) throw new RequestError("Enter a valid email address.", 400);
+      if (typeof body.password !== "string" || body.password.length < 8) {
+        throw new RequestError("Password must be at least 8 characters.", 400);
       }
-      sendJson(response, 200, { sent: true });
-    } catch (error) {
-      if (error instanceof RequestError) {
-        sendJson(response, error.statusCode, { error: error.message });
-        return;
+      if (persistentAuth) {
+        if (await findAuthUserByEmail(email)) {
+          throw new RequestError(
+            "An account already exists for this email address.",
+            409,
+          );
+        }
+      } else if (authUsers.has(email)) {
+        throw new RequestError(
+          "An account already exists for this email address.",
+          409,
+        );
       }
-      console.error("Unexpected OTP request server error.", error);
-      sendJson(response, 500, { error: "The verification code could not be sent." });
-    }
-    return;
-  }
-
-  if (request.url === "/api/auth/otp/verify" && request.method === "POST") {
-    try {
-      if (!request.headers["content-type"]?.startsWith("application/json")) {
-        throw new RequestError("Content-Type must be application/json.", 415);
-      }
-      const body = await readJsonBody(request);
-      const phone = normalizePhone(body?.phone);
-      if (!phone) throw new RequestError("Enter a valid international phone number.", 400);
-      if (!/^\d{6}$/.test(String(body?.code ?? ""))) {
-        throw new RequestError("Enter the 6-digit verification code.", 400);
-      }
-      const verificationError = verifyOtpCode(phone, String(body.code));
-      if (verificationError) throw new RequestError(verificationError, 400);
-
-      if (body.mode === "register") {
-        if (authUsers.has(phone)) throw new RequestError("An account already exists for this phone number.", 409);
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        if (!name) throw new RequestError("Enter your name.", 400);
-        const role = ["freelancer", "client", "developer", "general"].includes(body.role) ? body.role : "general";
-        const user = { id: randomBytes(16).toString("hex"), name, phone, role };
-        authUsers.set(phone, user);
-      } else if (body.mode === "login") {
-        if (!authUsers.has(phone)) throw new RequestError("No account matches this phone number.", 404);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (!name) throw new RequestError("Enter your name.", 400);
+      const role = ["freelancer", "client", "developer", "general"].includes(
+        body.role,
+      )
+        ? body.role
+        : "general";
+      const password = hashPassword(body.password);
+      const user = { id: randomBytes(16).toString("hex"), name, email, role };
+      if (persistentAuth) {
+        await createAuthUser({ ...user, password });
       } else {
-        throw new RequestError("Invalid authentication mode.", 400);
+        authUsers.set(email, { ...user, password });
       }
 
-      const account = authUsers.get(phone);
       const sessionId = randomBytes(32).toString("base64url");
-      const session = { id: account.id, role: account.role };
-      authSessions.set(sessionId, {
-        user: session,
-        expiresAt: Date.now() + sessionLifetimeMs,
-      });
+      const session = { id: user.id, role: user.role };
+      if (persistentAuth) {
+        await createAuthSession(
+          sessionId,
+          user.id,
+          Date.now() + sessionLifetimeMs,
+        );
+      } else {
+        authSessions.set(sessionId, {
+          user: session,
+          expiresAt: Date.now() + sessionLifetimeMs,
+        });
+      }
       setSessionCookie(response, sessionId);
       sendJson(response, 200, { user: session });
     } catch (error) {
@@ -240,14 +228,82 @@ const server = createServer(async (request, response) => {
         sendJson(response, error.statusCode, { error: error.message });
         return;
       }
-      console.error("Unexpected OTP verification server error.", error);
-      sendJson(response, 500, { error: "The verification could not be completed." });
+      console.error("Unexpected registration server error.", error);
+      sendJson(response, 500, { error: "The account could not be created." });
     }
     return;
   }
 
+  if (request.url === "/api/auth/login" && request.method === "POST") {
+    try {
+      if (!request.headers["content-type"]?.startsWith("application/json")) {
+        throw new RequestError("Content-Type must be application/json.", 415);
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(body?.email);
+      if (!email) throw new RequestError("Enter a valid email address.", 400);
+      if (typeof body.password !== "string" || body.password.length === 0) {
+        throw new RequestError("Enter your password.", 400);
+      }
+      const account = persistentAuth
+        ? await findAuthUserByEmail(email)
+        : authUsers.get(email);
+      const passwordRecord = persistentAuth
+        ? { salt: account?.password_salt, hash: account?.password_hash }
+        : account?.password;
+      if (persistentAuth && account) {
+        account.password = passwordRecord;
+      }
+      if (!account || !verifyPassword(body.password, account.password)) {
+        throw new RequestError("Email or password is incorrect.", 401);
+      }
+      const sessionId = randomBytes(32).toString("base64url");
+      const session = { id: account.id, role: account.role };
+      if (persistentAuth) {
+        await createAuthSession(
+          sessionId,
+          account.id,
+          Date.now() + sessionLifetimeMs,
+        );
+      } else {
+        authSessions.set(sessionId, {
+          user: session,
+          expiresAt: Date.now() + sessionLifetimeMs,
+        });
+      }
+      setSessionCookie(response, sessionId);
+      sendJson(response, 200, { user: session });
+    } catch (error) {
+      if (error instanceof RequestError) {
+        sendJson(response, error.statusCode, { error: error.message });
+        return;
+      }
+      console.error("Unexpected login server error.", error);
+      sendJson(response, 500, { error: "Sign-in could not be completed." });
+    }
+    return;
+  }
+
+  if (request.url === "/api/auth/logout" && request.method === "POST") {
+    const sessionId = parseCookies(request).scopeseed_session;
+    if (persistentAuth) {
+      await deleteAuthSession(sessionId).catch(() => {});
+    } else if (sessionId) {
+      authSessions.delete(sessionId);
+    }
+    response.setHeader(
+      "set-cookie",
+      `scopeseed_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+    );
+    sendJson(response, 200, { loggedOut: true });
+    return;
+  }
+
   if (request.url !== "/api/analyze") {
-    if (process.env.SERVE_STATIC === "true" && await serveStatic(request, response)) {
+    if (
+      process.env.SERVE_STATIC === "true" &&
+      (await serveStatic(request, response))
+    ) {
       return;
     }
     sendJson(response, 404, { error: "Not found." });
@@ -266,7 +322,9 @@ const server = createServer(async (request, response) => {
   }
 
   if (!request.headers["content-type"]?.startsWith("application/json")) {
-    sendJson(response, 415, { error: "Content-Type must be application/json." });
+    sendJson(response, 415, {
+      error: "Content-Type must be application/json.",
+    });
     return;
   }
 
@@ -289,10 +347,10 @@ const server = createServer(async (request, response) => {
       throw new RequestError("Enter prompt text to analyze.", 400);
     }
 
-    const analysis = await analyzePromptWithGemini(body.text, {
+    const result = await analyzePromptWithProviders(body.text, {
       clarificationAnswers: body.clarificationAnswers ?? [],
     });
-    sendJson(response, 200, { model: GEMINI_MODEL, analysis });
+    sendJson(response, 200, result);
   } catch (error) {
     if (error instanceof RequestError || error instanceof AnalysisError) {
       sendJson(response, error.statusCode, { error: error.message });
@@ -311,6 +369,33 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 
-server.listen(port, host, () => {
-  console.info(`Gemini analysis API listening on ${host}:${server.address().port}`);
+initializeAuthStore()
+  .then(async () => {
+    const demoPasswordRecord = hashPassword(demoPassword);
+    const demoUser = {
+      id: "demo-scopeseed-user",
+      name: "ScopeSeed Demo",
+      email: demoEmail,
+      role: "general",
+      password: demoPasswordRecord,
+    };
+    if (persistentAuth) {
+      await ensureDemoAccount(demoUser);
+    } else {
+      authUsers.set(demoEmail, demoUser);
+    }
+    server.listen(port, host, () => {
+      console.info(
+        `Gemini analysis API listening on ${host}:${server.address().port}`,
+      );
+    });
+  })
+  .catch((error) => {
+    console.error("Could not initialize the authentication database.", error);
+    process.exitCode = 1;
+  });
+
+process.on("SIGINT", async () => {
+  server.close();
+  await closeAuthStore();
 });

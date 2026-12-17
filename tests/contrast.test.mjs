@@ -2,21 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const css = fs.readFileSync(
-  new URL("../src/styles/tokens.css", import.meta.url),
+  new URL("../src/shared/styles/tokens.css", import.meta.url),
   "utf8",
 );
-const blocks = [...css.matchAll(/\{([^}]+)\}/g)].map((match) =>
-  Object.fromEntries(
-    [...match[1].matchAll(/--([\w-]+):([^;]+)[;}]/g)].map(([, key, value]) => [
-      key,
-      value.trim(),
-    ]),
-  ),
-).filter((tokens) =>
-  ["text", "body", "muted", "primary", "bg"].every((key) =>
-    /^#[0-9a-f]{6}$/i.test(tokens[key] ?? ""),
-  ),
-);
+const blocks = [...css.matchAll(/\{([^}]+)\}/g)]
+  .map((match) =>
+    Object.fromEntries(
+      [...match[1].matchAll(/--([\w-]+):([^;]+)[;}]/g)].map(
+        ([, key, value]) => [key, value.trim()],
+      ),
+    ),
+  )
+  .filter((tokens) =>
+    ["text", "body", "muted", "primary", "bg"].every((key) =>
+      /^#[0-9a-f]{6}$/i.test(tokens[key] ?? ""),
+    ),
+  );
 function luminance(hex) {
   const full =
     hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex;

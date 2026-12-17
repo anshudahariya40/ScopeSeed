@@ -1,0 +1,168 @@
+/* Route focus announces the heading without treating it as an interactive control. */
+main h1[tabindex="-1"]:focus {
+  outline: none;
+}
+.page-intro {
+  padding-block: 70px 52px;
+}
+.page-intro h1,
+.page-not-found h1 {
+  font-size: clamp(2.65rem, 5.6vw, 5.35rem);
+  line-height: 1.07;
+  max-width: 1050px;
+}
+.page-intro h1 em,
+.page-not-found h1 em {
+  color: var(--primary);
+}
+.page-intro > p {
+  font-size: 1.15rem;
+  max-width: 670px;
+  margin-top: 25px;
+}
+.page-intro .button {
+  margin-top: 28px;
+}
+.page-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 20px;
+}
+.page-endnote {
+  border-top: 1px solid var(--border);
+  padding-block: 52px 65px;
+}
+.page-endnote h2 {
+  font-size: clamp(1.85rem, 3vw, 2.8rem);
+}
+.page-endnote p {
+  margin: 18px 0;
+  max-width: 720px;
+}
+.page-not-found {
+  min-height: 65vh;
+}
+.page-not-found p {
+  max-width: 650px;
+  margin: 24px 0;
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.filter-bar > button {
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  min-height: 44px;
+}
+.filter-bar > button > span:not(.status) {
+  margin-left: 5px;
+  font-weight: 700;
+}
+.filter-bar > button[aria-pressed="true"] {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.results-count {
+  font-size: 0.85rem;
+  margin: 15px 0;
+}
+.plain-checklist {
+  color: var(--body);
+  padding-left: 20px;
+}
+.plain-checklist li {
+  margin-bottom: 12px;
+}
+.open-decisions {
+  font-size: 0.9rem;
+  color: var(--body);
+  padding-left: 20px;
+}
+.open-decisions li {
+  padding-block: 4px;
+}
+.example-document {
+  min-height: 560px;
+}
+.example-document .exclusion p {
+  font-size: 0.85rem;
+}
+.example-document .document-top,
+.example-document .document-bottom {
+  flex-wrap: wrap;
+}
+.example-outputs {
+  min-width: 0;
+}
+.example-outputs .tabs {
+  margin-bottom: 18px;
+}
+.example-outputs .tabs button {
+  font-size: 0.88rem;
+}
+.copy-fallback {
+  display: block;
+  margin: 20px 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.copy-fallback textarea {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  resize: vertical;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 400;
+  padding: 15px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.button svg {
+  flex-shrink: 0;
+}
+.public-nav a,
+.footer-top nav a {
+  min-height: 44px;
+}
+@media (max-width: 767px) {
+  .page-intro {
+    padding-block: 42px 35px;
+  }
+  .page-intro h1 {
+    font-size: clamp(2.55rem, 8.2vw, 4rem);
+  }
+  .page-intro > p {
+    font-size: 1.05rem;
+  }
+  .page-intro br {
+    display: none;
+  }
+  .page-endnote {
+    padding-block: 38px 50px;
+  }
+  .example-outputs .tabs button {
+    font-size: 0.8rem;
+  }
+  .example-document {
+    min-height: 0;
+  }
+}
+.route-status {
+  min-height: 9rem;
+  padding-block: 2rem;
+  color: var(--muted);
+}

@@ -2,9 +2,7 @@ const CACHE_NAME = "scopeseed-shell-v1";
 const SHELL = ["/", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)),
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)));
   self.skipWaiting();
 });
 
@@ -44,8 +42,9 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(async () =>
-          (await caches.match("/")) || (await caches.match("/index.html")),
+        .catch(
+          async () =>
+            (await caches.match("/")) || (await caches.match("/index.html")),
         ),
     );
     return;
@@ -63,9 +62,7 @@ self.addEventListener("fetch", (event) => {
           fetch(request).then((response) => {
             if (response.ok) {
               const copy = response.clone();
-              caches
-                .open(CACHE_NAME)
-                .then((cache) => cache.put(request, copy));
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
             }
             return response;
           }),

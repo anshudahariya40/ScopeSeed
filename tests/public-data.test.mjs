@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectExamples } from "../src/data/projectExamples.ts";
+import { projectExamples } from "../src/shared/data/projectExamples.ts";
 import {
   searchHelp,
   helpContent,
   helpTopics,
-} from "../src/data/helpContent.ts";
+} from "../src/features/public/data/helpContent.ts";
 
 test("all non-missing findings have exact source evidence, missing findings never fabricate it", () => {
   assert.equal(projectExamples.length, 4);

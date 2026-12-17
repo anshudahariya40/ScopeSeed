@@ -4,7 +4,7 @@ import {
   createEmptyPromptAnalysis,
   findHighlightRanges,
   isPromptAnalysis,
-} from "../src/utils/promptReport.ts";
+} from "../src/shared/utils/promptReport.ts";
 
 const originalRequest = "Build a booking website. Ship by June, ideally ASAP.";
 const clarificationAnswers = [
@@ -141,10 +141,9 @@ test("overlapping evidence phrases merge into one visual highlight", () => {
     { text: "by June", occurrence: 1, category: "unclear" },
   ];
 
-  assert.deepEqual(
-    findHighlightRanges("Ship by June.", highlights),
-    [{ start: 0, end: 12, category: "confirmed" }],
-  );
+  assert.deepEqual(findHighlightRanges("Ship by June.", highlights), [
+    { start: 0, end: 12, category: "confirmed" },
+  ]);
 });
 
 test("report validation checks counts, IDs, and exact answer evidence", () => {
@@ -172,15 +171,38 @@ test("empty prompt report has a linked required question and is valid", () => {
   assert.equal(isPromptAnalysis(empty), true);
 });
 
-
 test("workspace import retains answers, evidence and exclusions without demo fallbacks", async () => {
-  const { workspaceAnalysis } = await import("../src/utils/workspaceAnalysis.ts");
-  const imported = workspaceAnalysis(analysis, clarificationAnswers, ["booking-site"]);
-  assert.ok(!imported.result.findings.some(f => f.id === "booking-site"));
-  assert.ok(imported.brief.sections.some(s => s.origin === "out-of-scope" && s.text.includes("booking")));
-  assert.ok(imported.questions.some(q => q.response === clarificationAnswers[0].text));
-  assert.deepEqual(imported.result.findings[0].evidence, analysis.unclear[0].evidence);
-  const empty = workspaceAnalysis({ ...analysis, confirmed: [], unclear: [], missing: [], questions: [], brief: [], deliverables: [] }, [], []);
+  const { workspaceAnalysis } =
+    await import("../src/features/workspace/utils/workspaceAnalysis.ts");
+  const imported = workspaceAnalysis(analysis, clarificationAnswers, [
+    "booking-site",
+  ]);
+  assert.ok(!imported.result.findings.some((f) => f.id === "booking-site"));
+  assert.ok(
+    imported.brief.sections.some(
+      (s) => s.origin === "out-of-scope" && s.text.includes("booking"),
+    ),
+  );
+  assert.ok(
+    imported.questions.some((q) => q.response === clarificationAnswers[0].text),
+  );
+  assert.deepEqual(
+    imported.result.findings[0].evidence,
+    analysis.unclear[0].evidence,
+  );
+  const empty = workspaceAnalysis(
+    {
+      ...analysis,
+      confirmed: [],
+      unclear: [],
+      missing: [],
+      questions: [],
+      brief: [],
+      deliverables: [],
+    },
+    [],
+    [],
+  );
   assert.deepEqual(empty.deliverables, []);
   assert.deepEqual(empty.questions, []);
   assert.deepEqual(empty.result.findings, []);

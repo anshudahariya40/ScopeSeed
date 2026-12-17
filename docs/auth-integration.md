@@ -1,14 +1,16 @@
 # Frontend authentication boundary
 
-`src/utils/auth.ts` is the only account API adapter. No credentials or account records are persisted by the frontend. The old browser account/OTP-as-login flow has been removed; OTP verification alone is not an account session. Existing legacy browser keys are ignored.
+`src/utils/auth.ts` is the only account API adapter. No credentials or account records are persisted by the frontend. Password login and registration use server-verified credentials and secure HttpOnly cookie sessions. Existing legacy browser keys are ignored.
 
-Configure `VITE_AUTH_API_BASE=/api/auth` and the server-only `TEXTBEE_API_KEY` for OTP authentication. `TEXTBEE_BASE_URL` defaults to `https://api.textbee.dev/api/v1`.
+Configure `VITE_AUTH_API_BASE=/api/auth` for password authentication.
 
-- `POST /otp/request`: `{ phone }`; sends a 6-digit SMS through TextBee.
-- `POST /otp/verify`: `{ phone, code, mode, name?, role? }`; verifies the code and establishes a secure HttpOnly cookie session.
+Set `DATABASE_URL` to the Render Postgres external database URL. Render-hosted Postgres uses SSL automatically. Persistent account and session tables are created on server startup.
+
+- `POST /register`: `{ email, password, name, role? }`; creates the account and establishes a secure HttpOnly cookie session.
+- `POST /login`: `{ email, password }`; verifies credentials and establishes a secure HttpOnly cookie session.
 - `GET /session`: `{ user: { id, role } }`; return 401 for guests. The frontend verifies this after login/registration and before bypassing the guest allowance. Browser flags are never authentication.
 
-The current API keeps account and session records in process memory; they are lost on restart and are not shared across replicas. Configure persistent account/session storage before using this as a production identity service.
+When `DATABASE_URL` is unset, the server uses process-memory storage for local development. This fallback is lost on restart and is not shared across replicas.
 
 Use server-side authorization, credential validation, CSRF protection, rate limiting, session expiry, and guest quota enforcement. Frontend role selection only personalizes the UI. API failures must use appropriate non-2xx status codes. Configure a request size limit and never log passwords.
 

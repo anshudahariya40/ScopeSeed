@@ -1,5 +1,14 @@
-export const GEMINI_MODEL = "gemini-4-hydrogen";
+export const GEMINI_MODEL =
+  process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
+export const OPENAI_PRIMARY_MODEL =
+  process.env.OPENAI_PRIMARY_MODEL?.trim() || "gpt-6.1-terra";
+export const OPENAI_FALLBACK_MODEL =
+  process.env.OPENAI_FALLBACK_MODEL?.trim() || "gpt-6-luna";
 const geminiRequestTimeoutMs = 120_000;
+const openAIRequestTimeoutMs =
+  Number.parseInt(process.env.OPENAI_REQUEST_TIMEOUT_MS ?? "", 10) || 100_000;
+const geminiMaxRetries = 2;
+const geminiRetryBaseDelayMs = 1_000;
 
 const analystPrompt = `You are ScopeSeed, a developer turning a user request into a build-ready
 project brief. Analyze the request, identify the requirements, and ask the
@@ -272,13 +281,7 @@ const deliverableSchema = {
       items: acceptanceCriteriaSchema,
     },
   },
-  required: [
-    "title",
-    "detail",
-    "status",
-    "finding_ids",
-    "acceptance_criteria",
-  ],
+  required: ["title", "detail", "status", "finding_ids", "acceptance_criteria"],
 };
 
 const developerDefaultSchema = {
@@ -362,7 +365,7 @@ export function validatePromptAnalysis(
     !Array.isArray(value.developer_defaults) ||
     !["needs_answers", "ready_with_defaults", "ready"].includes(value.readiness)
   ) {
-    throw new AnalysisError("Gemini returned an invalid analysis.", 502);
+    throw new AnalysisError("AI returned an invalid analysis.", 502);
   }
 
   if (
@@ -374,7 +377,7 @@ export function validatePromptAnalysis(
     value.deliverables.length > 50 ||
     value.developer_defaults.length > 50
   ) {
-    throw new AnalysisError("Gemini returned too many analysis findings.", 502);
+    throw new AnalysisError("AI returned too many analysis findings.", 502);
   }
 
   const confirmed = value.confirmed.map((finding) =>
@@ -391,13 +394,16 @@ export function validatePromptAnalysis(
     unclear.some((finding) => finding.evidence.length === 0) ||
     missing.some((finding) => finding.evidence.length > 0)
   ) {
-    throw new AnalysisError("Gemini returned evidence in an invalid category.", 502);
+    throw new AnalysisError(
+      "AI returned evidence in an invalid category.",
+      502,
+    );
   }
   const findings = [...confirmed, ...unclear, ...missing];
   const findingIds = new Set();
   for (const finding of findings) {
     if (findingIds.has(finding.id)) {
-      throw new AnalysisError("Gemini returned duplicate finding IDs.", 502);
+      throw new AnalysisError("AI returned duplicate finding IDs.", 502);
     }
     findingIds.add(finding.id);
   }
@@ -415,14 +421,14 @@ export function validatePromptAnalysis(
     value.counts.unclear !== counts.unclear ||
     value.counts.missing !== counts.missing
   ) {
-    throw new AnalysisError("Gemini returned incorrect analysis counts.", 502);
+    throw new AnalysisError("AI returned incorrect analysis counts.", 502);
   }
 
   const questions = value.questions.map(validateQuestion);
   const questionIds = new Set();
   for (const question of questions) {
     if (questionIds.has(question.id)) {
-      throw new AnalysisError("Gemini returned duplicate question IDs.", 502);
+      throw new AnalysisError("AI returned duplicate question IDs.", 502);
     }
     questionIds.add(question.id);
   }
@@ -430,7 +436,7 @@ export function validatePromptAnalysis(
   for (const finding of [...unclear, ...missing]) {
     if (finding.question_ids.length === 0) {
       throw new AnalysisError(
-        "Gemini returned an open finding without a linked question.",
+        "AI returned an open finding without a linked question.",
         502,
       );
     }
@@ -439,7 +445,7 @@ export function validatePromptAnalysis(
   for (const question of questions) {
     if (question.finding_ids.length === 0) {
       throw new AnalysisError(
-        "Gemini returned a question without a linked finding.",
+        "AI returned a question without a linked finding.",
         502,
       );
     }
@@ -467,7 +473,7 @@ export function validatePromptAnalysis(
   const hasRequiredQuestions = questions.some((question) => question.required);
   if ((value.readiness === "needs_answers") !== hasRequiredQuestions) {
     throw new AnalysisError(
-      "Gemini returned readiness that does not match its required questions.",
+      "AI returned readiness that does not match its required questions.",
       502,
     );
   }
@@ -492,6 +498,7 @@ export async function analyzePromptWithGemini(
   {
     clarificationAnswers = [],
     apiKey = process.env.GEMINI_API_KEY,
+    model = GEMINI_MODEL,
     fetchImpl = fetch,
   } = {},
 ) {
@@ -503,54 +510,53 @@ export async function analyzePromptWithGemini(
   }
 
   const answers = validateClarificationAnswers(clarificationAnswers);
-  const resolvedAnalystPrompt = analystPrompt
-    .replace(
-      "{{USER_REQUEST}}",
-      "See the original_request field in the provided input JSON.",
-    )
-    .replace(
-      "{{CLARIFICATION_ANSWERS}}",
-      "See the clarification_answers field in the provided input JSON.",
-    );
+  const resolvedAnalystPrompt = getResolvedAnalystPrompt();
   let response;
-  try {
-    response = await fetchImpl(
-      "https://generativelanguage.googleapis.com/v1beta/interactions",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": apiKey,
-          "api-revision": "2026-05-20",
-        },
-        body: JSON.stringify({
-          model: GEMINI_MODEL,
-          input: JSON.stringify({
-            original_request: text,
-            clarification_answers: answers,
-          }),
-          system_instruction: resolvedAnalystPrompt,
-          generation_config: { thinking_level: "high" },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: analysisOutputSchema,
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      response = await fetchImpl(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": apiKey,
           },
-        }),
-        signal: AbortSignal.timeout(geminiRequestTimeoutMs),
-      },
-    );
-  } catch (error) {
-    if (error?.name === "TimeoutError") {
+          body: JSON.stringify({
+            model,
+            input: JSON.stringify({
+              original_request: text,
+              clarification_answers: answers,
+            }),
+            system_instruction: resolvedAnalystPrompt,
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: analysisOutputSchema,
+            },
+            store: false,
+          }),
+          signal: AbortSignal.timeout(geminiRequestTimeoutMs),
+        },
+      );
+    } catch (error) {
+      if (error?.name === "TimeoutError") {
+        throw new AnalysisError(
+          "Gemini analysis timed out after 2 minutes. Please try again.",
+          504,
+        );
+      }
       throw new AnalysisError(
-        "Gemini analysis timed out after 2 minutes. Please try again.",
-        504,
+        "Could not reach the Gemini API. Check the network and try again.",
+        502,
       );
     }
-    throw new AnalysisError(
-      "Could not reach the Gemini API. Check the network and try again.",
-      502,
-    );
+
+    if (response.status !== 503 || attempt >= geminiMaxRetries) break;
+    await response.body?.cancel();
+    const backoffMs =
+      geminiRetryBaseDelayMs * 2 ** attempt + Math.floor(Math.random() * 250);
+    await new Promise((resolve) => setTimeout(resolve, backoffMs));
   }
 
   let payload;
@@ -566,7 +572,7 @@ export async function analyzePromptWithGemini(
         ? payload.error.message
             .replaceAll(apiKey, "[redacted API key]")
             .replace(
-              /AIza[A-Za-z0-9_-]+|AQ\.[A-Za-z0-9_-]+/gu,
+              /\b(?:sk|key)_[A-Za-z0-9_-]+|\bsk-[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]+|AQ\.[A-Za-z0-9_-]+/gu,
               "[redacted API key]",
             )
             .replace(/\s+/gu, " ")
@@ -574,9 +580,9 @@ export async function analyzePromptWithGemini(
         : "";
     const message =
       response.status === 401 || response.status === 403
-        ? "Gemini rejected the API credentials. Verify the key and Google AI Studio access."
+        ? "Gemini rejected the API credentials. Verify GEMINI_API_KEY and Gemini API access."
         : response.status === 429
-          ? "Gemini API quota or rate limit reached. Check the Google AI Studio project and retry."
+          ? "Gemini API quota or rate limit reached. Check your Google AI Studio quota and billing, then retry after the limit resets."
           : providerDetail
             ? `Gemini API request failed with status ${response.status}: ${providerDetail}`
             : `Gemini API request failed with status ${response.status}. Please retry.`;
@@ -602,24 +608,218 @@ export async function analyzePromptWithGemini(
   return validatePromptAnalysis(parsedAnalysis, text, answers);
 }
 
+export async function analyzePromptWithProviders(
+  text,
+  {
+    clarificationAnswers = [],
+    openAIApiKey = process.env.OPENAI_API_KEY,
+    geminiApiKey = process.env.GEMINI_API_KEY,
+    primaryModel = OPENAI_PRIMARY_MODEL,
+    fallbackModel = OPENAI_FALLBACK_MODEL,
+    openAITimeoutMs = openAIRequestTimeoutMs,
+    fetchImpl = fetch,
+  } = {},
+) {
+  const answers = validateClarificationAnswers(clarificationAnswers);
+  const openAIErrors = [];
+
+  if (!openAIApiKey) {
+    openAIErrors.push(
+      new AnalysisError(
+        "OpenAI API is not configured. Set OPENAI_API_KEY in the server environment.",
+        503,
+      ),
+    );
+  } else {
+    for (const model of [primaryModel, fallbackModel]) {
+      try {
+        const analysis = await analyzePromptWithOpenAI(text, answers, {
+          apiKey: openAIApiKey,
+          model,
+          timeoutMs: openAITimeoutMs,
+          fetchImpl,
+        });
+        return { provider: "openai", model, analysis };
+      } catch (error) {
+        openAIErrors.push(error);
+      }
+    }
+  }
+
+  try {
+    const analysis = await analyzePromptWithGemini(text, {
+      clarificationAnswers: answers,
+      apiKey: geminiApiKey,
+      fetchImpl,
+    });
+    return { provider: "gemini", model: GEMINI_MODEL, analysis };
+  } catch (error) {
+    const openAIFailure = openAIErrors
+      .map((openAIError) =>
+        openAIError instanceof Error
+          ? openAIError.message
+          : "OpenAI analysis failed.",
+      )
+      .join(" ");
+    const geminiFailure =
+      error instanceof Error ? error.message : "Gemini analysis failed.";
+    throw new AnalysisError(
+      `${openAIFailure} Gemini fallback failed: ${geminiFailure}`,
+      error?.statusCode ?? 502,
+    );
+  }
+}
+
+async function analyzePromptWithOpenAI(
+  text,
+  answers,
+  { apiKey, model, timeoutMs, fetchImpl },
+) {
+  let response;
+  try {
+    response = await fetchImpl("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        instructions: getResolvedAnalystPrompt(),
+        input: JSON.stringify({
+          original_request: text,
+          clarification_answers: answers,
+        }),
+        text: {
+          format: {
+            type: "json_schema",
+            name: "scope_seed_analysis",
+            strict: false,
+            schema: analysisOutputSchema,
+          },
+        },
+        store: false,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      throw new AnalysisError(
+        `${model} timed out after ${Math.round(timeoutMs / 1000)} seconds.`,
+        504,
+      );
+    }
+    throw new AnalysisError(
+      `Could not reach OpenAI for ${model}. Please retry.`,
+      502,
+    );
+  }
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      response.status === 401 || response.status === 403
+        ? `OpenAI rejected the API credentials for ${model}. Verify OPENAI_API_KEY and model access.`
+        : response.status === 429
+          ? `OpenAI rate limit or quota reached for ${model}.`
+          : `OpenAI request for ${model} failed with status ${response.status}.`;
+    throw new AnalysisError(message, 502);
+  }
+  if (!payload) {
+    throw new AnalysisError(
+      `OpenAI returned an unreadable response for ${model}.`,
+      502,
+    );
+  }
+
+  const responseText = getOpenAIResponseText(payload);
+  if (!responseText) {
+    throw new AnalysisError(
+      `OpenAI returned no report content for ${model}.`,
+      502,
+    );
+  }
+
+  let parsedAnalysis;
+  try {
+    parsedAnalysis = JSON.parse(responseText);
+  } catch {
+    throw new AnalysisError(
+      `OpenAI returned an unreadable report for ${model}.`,
+      502,
+    );
+  }
+  return validatePromptAnalysis(parsedAnalysis, text, answers);
+}
+
+function getResolvedAnalystPrompt() {
+  return analystPrompt
+    .replace(
+      "{{USER_REQUEST}}",
+      "See the original_request field in the provided input JSON.",
+    )
+    .replace(
+      "{{CLARIFICATION_ANSWERS}}",
+      "See the clarification_answers field in the provided input JSON.",
+    );
+}
+
 function getResponseText(payload) {
-  if (typeof payload.output_text === "string") {
+  if (typeof payload.output_text === "string" && payload.output_text) {
     return payload.output_text;
   }
 
-  const steps = Array.isArray(payload.steps) ? payload.steps : [];
-  return steps
+  const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
+  const outputText = outputs
     .flatMap((step) => {
       if (typeof step?.text === "string") return [step.text];
-      if (typeof step?.content === "string") return [step.content];
-      if (!Array.isArray(step?.content)) return [];
-      return step.content
-        .filter(
-          (item) => item?.type === "text" && typeof item.text === "string",
-        )
-        .map((item) => item.text);
+      if (step?.type === "text" && typeof step?.content === "string")
+        return [step.content];
+      return [];
     })
     .join("");
+  if (outputText) return outputText;
+
+  const steps = Array.isArray(payload.steps) ? payload.steps : [];
+  return steps
+    .map((step) => {
+      if (typeof step?.text === "string") return step.text;
+      return getContentText(step?.content);
+    })
+    .join("");
+}
+
+function getOpenAIResponseText(payload) {
+  if (typeof payload.output_text === "string" && payload.output_text) {
+    return payload.output_text;
+  }
+  const output = Array.isArray(payload.output) ? payload.output : [];
+  return output
+    .filter((item) => item?.type === "message")
+    .map((item) => getContentText(item.content))
+    .join("");
+}
+
+function getContentText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map(getContentText).join("");
+  if (!isRecord(content)) return "";
+  if (
+    typeof content.text === "string" &&
+    (!content.type || content.type === "text" || content.type === "output_text")
+  ) {
+    return content.text;
+  }
+  if (Array.isArray(content.parts)) {
+    return content.parts.map(getContentText).join("");
+  }
+  return "";
 }
 
 function validateClarificationAnswers(answers) {
@@ -660,7 +860,7 @@ function validateFinding(finding, sourceText, answers, withQuestionIds) {
     (withQuestionIds && !Array.isArray(finding.question_ids)) ||
     (!withQuestionIds && "question_ids" in finding)
   ) {
-    throw new AnalysisError("Gemini returned an invalid finding.", 502);
+    throw new AnalysisError("AI returned an invalid finding.", 502);
   }
 
   const result = {
@@ -689,7 +889,7 @@ function validateQuestion(question) {
     !question.options.every((option) => isNonEmptyText(option, 400)) ||
     !(question.condition === null || isNonEmptyText(question.condition, 500))
   ) {
-    throw new AnalysisError("Gemini returned an invalid question.", 502);
+    throw new AnalysisError("AI returned an invalid question.", 502);
   }
 
   return {
@@ -709,7 +909,7 @@ function validateBriefItem(item) {
     !isNonEmptyText(item.label, 300) ||
     !isNonEmptyText(item.value, 2000)
   ) {
-    throw new AnalysisError("Gemini returned an invalid brief item.", 502);
+    throw new AnalysisError("AI returned an invalid brief item.", 502);
   }
 
   return {
@@ -730,7 +930,7 @@ function validateDeliverable(item) {
     item.acceptance_criteria.length === 0 ||
     item.acceptance_criteria.length > 30
   ) {
-    throw new AnalysisError("Gemini returned an invalid deliverable.", 502);
+    throw new AnalysisError("AI returned an invalid deliverable.", 502);
   }
 
   const acceptanceCriteria = item.acceptance_criteria.map((criterion) => {
@@ -740,7 +940,7 @@ function validateDeliverable(item) {
       !["Confirmed", "To be confirmed"].includes(criterion.status)
     ) {
       throw new AnalysisError(
-        "Gemini returned an invalid acceptance criterion.",
+        "AI returned an invalid acceptance criterion.",
         502,
       );
     }
@@ -767,7 +967,7 @@ function validateDefault(item) {
     !isNonEmptyText(item.decision, 300) ||
     !isNonEmptyText(item.default, 1000)
   ) {
-    throw new AnalysisError("Gemini returned an invalid developer default.", 502);
+    throw new AnalysisError("AI returned an invalid developer default.", 502);
   }
   return { decision: item.decision.trim(), default: item.default.trim() };
 }
@@ -778,7 +978,7 @@ function validateEvidence(item, sourceText, answers) {
     !isNonEmptyText(item.quote, 1000) ||
     !isPositiveInteger(item.occurrence)
   ) {
-    throw new AnalysisError("Gemini returned invalid evidence.", 502);
+    throw new AnalysisError("AI returned invalid evidence.", 502);
   }
 
   if (
@@ -808,7 +1008,7 @@ function validateEvidence(item, sourceText, answers) {
   }
 
   throw new AnalysisError(
-    "Gemini returned evidence that does not match the supplied request or answers.",
+    "AI returned evidence that does not match the supplied request or answers.",
     502,
   );
 }
@@ -820,7 +1020,7 @@ function validateIdList(ids) {
     !ids.every(isValidId) ||
     new Set(ids).size !== ids.length
   ) {
-    throw new AnalysisError("Gemini returned invalid linked IDs.", 502);
+    throw new AnalysisError("AI returned invalid linked IDs.", 502);
   }
   return [...ids];
 }
@@ -828,7 +1028,7 @@ function validateIdList(ids) {
 function validateReferences(ids, validIds, referenceType) {
   if (ids.some((id) => !validIds.has(id))) {
     throw new AnalysisError(
-      `Gemini returned a reference to an unknown ${referenceType}.`,
+      `AI returned a reference to an unknown ${referenceType}.`,
       502,
     );
   }

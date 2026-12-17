@@ -1,0 +1,108 @@
+.individual-workspace {
+  max-width: 1050px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.individual-workspace .analyzer-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.individual-workspace .analyzer-context {
+  display: none;
+}
+.individual-workspace .analyzer-heading h1 {
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+}
+.individual-workspace .analyzer-heading {
+  margin-bottom: 22px;
+}
+.individual-workspace .workspace-eyebrow {
+  color: var(--primary);
+}
+.individual-workspace .role-page-guidance {
+  color: var(--body);
+  background: var(--surface);
+}
+.individual-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+  margin-bottom: 24px;
+}
+.individual-steps a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: var(--body);
+  text-decoration: none;
+}
+.individual-steps a.active {
+  color: var(--primary);
+  background: var(--surface);
+  box-shadow: inset 0 -2px var(--primary);
+}
+.individual-current {
+  border-top: 1px solid var(--border);
+  padding-block: 24px;
+  margin-top: 24px;
+}
+.individual-current h1 {
+  font-size: 1.5rem;
+}
+.individual-current h2 {
+  font-size: 1.125rem;
+}
+.individual-current h3 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.individual-current p {
+  color: var(--body);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+.individual-current progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--primary);
+  margin-block: 12px;
+}
+.individual-current label {
+  font-size: 0.875rem;
+}
+.individual-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 16px;
+}
+.individual-workspace :is(a, button, input, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.workspace-role-general
+  :is(
+    .analyzer-workflow,
+    .questions-workflow,
+    .requirements-workflow,
+    .brief-workflow,
+    .deliverables-workflow,
+    .review-workflow
+  ) {
+  display: none;
+}
+.workspace-role-general
+  :is(
+    .requirements-heading,
+    .questions-heading,
+    .brief-heading,
+    .deliverables-heading,
+    .review-heading
+  )
+  h1 {
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+}

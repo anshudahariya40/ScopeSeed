@@ -14,6 +14,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 COPY server ./server
 
 EXPOSE 3001

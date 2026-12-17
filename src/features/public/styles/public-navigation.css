@@ -1,0 +1,197 @@
+/* Public navigation: intrinsic sizing, locally scrolling mobile disclosure. */
+.public-header .header-inner {
+  min-width: 0;
+}
+.public-header .public-disclosure {
+  position: relative;
+}
+.public-header .public-disclosure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 4px;
+  background: transparent;
+  color: var(--body);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.public-header .public-disclosure-toggle.active {
+  color: var(--primary);
+  font-weight: 700;
+}
+.public-header .public-disclosure-toggle svg {
+  transition: transform 160ms ease;
+}
+.public-header .public-disclosure-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.public-header .public-submenu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 210px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+.public-header .public-submenu[hidden] {
+  display: none;
+}
+.public-header .public-submenu a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 12px;
+  white-space: normal;
+}
+.public-header .public-submenu a[aria-current="page"] {
+  background: var(--secondary);
+  font-weight: 700;
+}
+.public-header .public-submenu a::after {
+  display: none;
+}
+.public-header :is(a, button, select):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.public-header .appearance select {
+  min-height: 44px;
+}
+.public-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgb(7 27 41 / 45%);
+}
+#main,
+#main [id] {
+  scroll-margin-top: 104px;
+}
+@media (min-width: 1181px) {
+  .public-header .public-nav {
+    display: contents;
+  }
+  .public-header .public-nav > a:first-child {
+    margin-left: auto;
+  }
+  .public-header .nav-account-actions {
+    order: 3;
+  }
+  .public-header .header-controls {
+    order: 2;
+  }
+}
+@media (max-width: 1180px) {
+  .public-header.menu-open {
+    position: fixed;
+    inset: 0 0 auto;
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+  .public-header-spacer {
+    height: calc(81px + env(safe-area-inset-top));
+  }
+  .public-header .public-nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    max-height: calc(100vh - 81px);
+    max-height: calc(100dvh - 81px - env(safe-area-inset-top));
+    padding: 12px max(16px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    overscroll-behavior: contain;
+  }
+  .public-header .public-disclosure-toggle {
+    width: 100%;
+    justify-content: space-between;
+    padding: 10px 14px;
+  }
+  .public-header .public-submenu {
+    position: static;
+    width: auto;
+    margin-inline: 14px;
+    box-shadow: none;
+    border: 0;
+    border-left: 2px solid var(--border);
+    border-radius: 0;
+  }
+  .public-header .nav-account-actions {
+    min-width: 0;
+  }
+  .public-header .nav-account-actions .button {
+    white-space: normal;
+  }
+  .public-header .header-controls {
+    flex-shrink: 0;
+  }
+  .public-header .header-inner {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+@media (max-width: 600px) {
+  .public-header-spacer {
+    height: calc(73px + env(safe-area-inset-top));
+  }
+  .public-header .public-nav.open {
+    max-height: calc(100vh - 73px);
+    max-height: calc(100dvh - 73px - env(safe-area-inset-top));
+  }
+  .public-header .header-inner {
+    gap: 8px;
+  }
+  .public-header .header-controls {
+    gap: 4px;
+  }
+  .public-header .menu-toggle {
+    padding-inline: 8px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @media (max-width: 1180px) {
+    .public-header .public-nav {
+      opacity: 0;
+      transform: translateY(-6px);
+      transition:
+        opacity 160ms ease,
+        transform 160ms ease,
+        display 160ms allow-discrete;
+    }
+    .public-header .public-nav.open {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    @starting-style {
+      .public-header .public-nav.open {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+    }
+  }
+  .public-menu-backdrop {
+    animation: public-backdrop-enter 160ms ease-out;
+  }
+  @keyframes public-backdrop-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-header .public-disclosure-toggle svg {
+    transition: none;
+  }
+}

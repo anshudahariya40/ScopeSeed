@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  analyzePromptWithProviders,
   analyzePromptWithGemini,
   GEMINI_MODEL,
-  analysisOutputSchema,
+  OPENAI_FALLBACK_MODEL,
+  OPENAI_PRIMARY_MODEL,
   validatePromptAnalysis,
 } from "../server/analysis.mjs";
 
@@ -202,12 +204,7 @@ test("Gemini receives the build-brief prompt and both input sources", async () =
       return {
         ok: true,
         json: async () => ({
-          steps: [
-            {
-              type: "model_output",
-              content: [{ type: "text", text: JSON.stringify(modelAnalysis) }],
-            },
-          ],
+          outputs: [{ type: "text", text: JSON.stringify(modelAnalysis) }],
         }),
       };
     },
@@ -222,11 +219,11 @@ test("Gemini receives the build-brief prompt and both input sources", async () =
     requestOptions.headers["x-goog-api-key"],
     "test-key-not-a-secret",
   );
-  assert.equal(requestOptions.headers["api-revision"], "2026-05-20");
+  assert.equal(GEMINI_MODEL, "gemini-flash-latest");
   assert.equal(request.model, GEMINI_MODEL);
   assert.equal(request.response_format.mime_type, "application/json");
-  assert.deepEqual(request.response_format.schema, analysisOutputSchema);
-  assert.equal(request.generation_config.thinking_level, "high");
+  assert.equal(request.response_format.schema.type, "object");
+  assert.equal(request.store, false);
   assert.match(request.system_instruction, /You are ScopeSeed/u);
   assert.match(request.system_instruction, /Return valid JSON only/u);
   assert.ok(!request.system_instruction.includes("{{USER_REQUEST}}"));
@@ -238,7 +235,151 @@ test("Gemini receives the build-brief prompt and both input sources", async () =
   assert.deepEqual(analysis, modelAnalysis);
 });
 
-test("analysis fails clearly when the API key is missing", async () => {
+test("Gemini reads report text from Interactions API model-output steps", async () => {
+  const analysis = await analyzePromptWithGemini(input, {
+    clarificationAnswers,
+    apiKey: "test-key-not-a-secret",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        status: "completed",
+        steps: [
+          {
+            type: "model_output",
+            content: {
+              parts: [{ text: JSON.stringify(modelAnalysis) }],
+            },
+          },
+        ],
+      }),
+    }),
+  });
+
+  assert.deepEqual(analysis, modelAnalysis);
+});
+
+test("analysis retries the same prompt with the fallback OpenAI model after a timeout", async () => {
+  const requests = [];
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    openAIApiKey: "test-openai-key",
+    geminiApiKey: "test-gemini-key",
+    openAITimeoutMs: 100_000,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options, body: JSON.parse(options.body) });
+      if (requests.length === 1) {
+        const error = new Error("The request timed out.");
+        error.name = "TimeoutError";
+        throw error;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          output: [
+            {
+              type: "message",
+              content: [
+                { type: "output_text", text: JSON.stringify(modelAnalysis) },
+              ],
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.equal(result.provider, "openai");
+  assert.equal(result.model, OPENAI_FALLBACK_MODEL);
+  assert.deepEqual(result.analysis, modelAnalysis);
+  assert.deepEqual(
+    requests.map(({ body }) => body.model),
+    [OPENAI_PRIMARY_MODEL, OPENAI_FALLBACK_MODEL],
+  );
+  assert.ok(
+    requests.every(({ url }) => url === "https://api.openai.com/v1/responses"),
+  );
+  assert.ok(
+    requests.every(
+      ({ body }) =>
+        body.input ===
+        JSON.stringify({
+          original_request: input,
+          clarification_answers: clarificationAnswers,
+        }),
+    ),
+  );
+  assert.ok(requests.every(({ body }) => body.store === false));
+});
+
+test("analysis falls back to Gemini when both OpenAI models fail", async () => {
+  const requestedUrls = [];
+  const result = await analyzePromptWithProviders(input, {
+    clarificationAnswers,
+    openAIApiKey: "test-openai-key",
+    geminiApiKey: "test-gemini-key",
+    fetchImpl: async (url) => {
+      requestedUrls.push(url);
+      if (url === "https://api.openai.com/v1/responses") {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: { message: "Unavailable." } }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          steps: [
+            {
+              type: "model_output",
+              content: { parts: [{ text: JSON.stringify(modelAnalysis) }] },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  assert.deepEqual(requestedUrls, [
+    "https://api.openai.com/v1/responses",
+    "https://api.openai.com/v1/responses",
+    "https://generativelanguage.googleapis.com/v1beta/interactions",
+  ]);
+  assert.deepEqual(result, {
+    provider: "gemini",
+    model: GEMINI_MODEL,
+    analysis: modelAnalysis,
+  });
+});
+
+test("Gemini retries a transient service overload before returning analysis", async () => {
+  let attempts = 0;
+  const analysis = await analyzePromptWithGemini(input, {
+    clarificationAnswers,
+    apiKey: "test-key-not-a-secret",
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 503,
+          body: { cancel: async () => {} },
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          outputs: [{ type: "text", text: JSON.stringify(modelAnalysis) }],
+        }),
+      };
+    },
+  });
+
+  assert.equal(attempts, 2);
+  assert.deepEqual(analysis, modelAnalysis);
+});
+
+test("Gemini analysis fails clearly when the API key is missing", async () => {
   await assert.rejects(
     analyzePromptWithGemini(input, { apiKey: "" }),
     /GEMINI_API_KEY/u,
@@ -254,14 +395,18 @@ test("provider request errors include safe details but redact the API key", asyn
         status: 400,
         json: async () => ({
           error: {
-            message: "Invalid schema; key test-secret-key and AQ.sensitive-value",
+            message:
+              "Invalid schema; key test-secret-key and AQ.sensitive-value",
           },
         }),
       }),
     }),
     (error) => {
       assert.match(error.message, /Invalid schema/u);
-      assert.doesNotMatch(error.message, /test-secret-key|AQ\.sensitive-value/u);
+      assert.doesNotMatch(
+        error.message,
+        /test-secret-key|AQ\.sensitive-value/u,
+      );
       return true;
     },
   );

@@ -1,14 +1,20 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { ThemeProvider } from "./context/ThemeContext";
+import { ThemeProvider } from "./shared/context/ThemeContext";
 import { BrowserRouter } from "react-router-dom";
-import { App } from "./App";
-import { PreferencesProvider } from "./context/PreferencesContext";
-import { ProjectProvider } from "./context/ProjectContext";
-import { PWAProvider } from "./context/PWAContext";
-import "./styles/tokens.css";
-import "./styles/homepage.css";
-import "./styles/public-pages.css";
+import { App } from "./app/App";
+import {
+  ConnectivityNotice,
+  FrontendErrorBoundary,
+} from "./shared/components/FrontendFeedback";
+import { PreferencesProvider } from "./shared/context/PreferencesContext";
+import { ProjectProvider } from "./shared/context/ProjectContext";
+import { PWAProvider } from "./shared/context/PWAContext";
+import "./shared/styles/tokens.css";
+import "./features/public/styles/homepage.css";
+import "./features/public/styles/public-pages.css";
+import "./shared/styles/reliability.css";
+import "./features/public/styles/public-navigation.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ThemeProvider>
@@ -16,7 +22,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <ProjectProvider>
           <PWAProvider>
             <BrowserRouter>
-              <App />
+              <ConnectivityNotice />
+              <FrontendErrorBoundary>
+                <App />
+              </FrontendErrorBoundary>
             </BrowserRouter>
           </PWAProvider>
         </ProjectProvider>

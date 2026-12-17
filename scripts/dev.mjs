@@ -3,11 +3,10 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const children = [
-  spawn(
-    process.execPath,
-    ["--env-file-if-exists=.env", "server/index.mjs"],
-    { cwd: root, stdio: "inherit" },
-  ),
+  spawn(process.execPath, ["--env-file-if-exists=.env", "server/index.mjs"], {
+    cwd: root,
+    stdio: "inherit",
+  }),
   spawn(
     process.execPath,
     [

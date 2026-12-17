@@ -1,0 +1,492 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import {
+  ChevronLeft,
+  ChevronRight,
+  UserRound,
+  Monitor,
+  Moon,
+  Sun,
+  X,
+} from "lucide-react";
+import { Logo } from "../../../shared/components/shared";
+import { IndividualWorkspace } from "../components/IndividualWorkspace";
+import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
+import { FreelancerOverview } from "../components/FreelancerWorkspace";
+import { ClientWorkspace } from "../components/ClientWorkspace";
+import { useTheme } from "../../../shared/context/ThemeContext";
+import { useWorkspaceMode } from "../context/WorkspaceModeContext";
+import { useProject } from "../../../shared/context/ProjectContext";
+import {
+  navigationForRole,
+  navigationItemActive,
+} from "../config/workspaceNavigation";
+import { useWorkspacePreferences } from "../../../shared/context/PreferencesContext";
+import { useWorkingIdentity } from "../hooks/useWorkingIdentity";
+import type { CSSProperties, ReactNode } from "react";
+import { BRAND } from "../../../shared/config/brand";
+import { getAuthSession, logout } from "../../../shared/utils/auth";
+import "../styles/workspace.css";
+import "../styles/freelancer.css";
+import "../styles/workspace-simple.css";
+
+const titles: Record<string, string> = {
+  "/workspace": "Workspace Overview",
+  "/workspace/new": "New Project",
+  "/workspace/analyze": "Analyze Request",
+  "/workspace/requirements": "Review Requirements",
+  "/workspace/brief": "Project Brief",
+  "/workspace/deliverables": "Deliverables",
+  "/workspace/questions": "Client Questions",
+  "/workspace/review": "Review and Copy",
+  "/workspace/settings": "Settings",
+  "/workspace/changes": "Change Requests",
+};
+
+export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const moreDialog = useRef<HTMLDialogElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { mode, setMode } = useWorkspaceMode();
+  const { appearance, setAppearance } = useTheme();
+  const { project, analysisResult, isSample } = useProject();
+  const { role, config, setRole } = useWorkingIdentity();
+  const { preferences, canSwitchRole, identityStatus, refreshIdentity } =
+    useWorkspacePreferences();
+  const groups = navigationForRole(role);
+  const pageTitle =
+    groups
+      .flatMap((group) => group.items)
+      .find((item) => item.href === location.pathname)?.label ??
+    titles[location.pathname] ??
+    "Workspace";
+  const roleName =
+    role === "general" ? "Individual" : role[0].toUpperCase() + role.slice(1);
+  const activeItem = groups[0].items.find((item) =>
+    navigationItemActive(item, location.pathname),
+  );
+  const sections = activeItem?.sections ?? [];
+  const needsAnalysis =
+    role === "freelancer" &&
+    !analysisResult &&
+    [
+      "requirements",
+      "questions",
+      "brief",
+      "deliverables",
+      "review",
+      "changes",
+    ].some((path) => location.pathname === `/workspace/${path}`);
+  useEffect(() => {
+    void refreshIdentity();
+  }, [refreshIdentity]);
+  useEffect(() => {
+    void getAuthSession().then((session) => setLoggedIn(Boolean(session)));
+  }, []);
+  async function handleLogout() {
+    await logout().catch(() => {});
+    setLoggedIn(false);
+    setMode(null);
+    navigate("/", { replace: true });
+  }
+  const roleStyle = {
+    "--role-accent": config.accent,
+    "--role-accent-soft": config.accentSoft,
+    "--role-surface": config.accentSurface,
+    "--role-highlight": config.accentHighlight,
+  } as CSSProperties;
+
+  useEffect(() => {
+    document.title = `${pageTitle} | ${BRAND.name}`;
+  }, [pageTitle]);
+
+  useEffect(() => {
+    if (moreOpen) moreDialog.current?.showModal();
+    else if (moreDialog.current?.open) moreDialog.current.close();
+    if (!moreOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [moreOpen]);
+
+  useEffect(() => {
+    const media = matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (media.matches) setMoreOpen(false);
+    };
+    media.addEventListener("change", closeOnDesktop);
+    return () => media.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (
+      location.pathname !== "/workspace" ||
+      !window.IntersectionObserver ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("workspace-revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 },
+    );
+    document
+      .querySelectorAll("#workspace-main section")
+      .forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [location.pathname, role, identityStatus]);
+
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>(".workspace-bottom-nav");
+    const app = bar?.closest<HTMLElement>(".workspace-app");
+    if (!bar || !app || !window.ResizeObserver) return;
+    const observer = new ResizeObserver(() => {
+      if (bar.offsetHeight)
+        app.style.setProperty(
+          "--workspace-bottom-height",
+          `${bar.offsetHeight}px`,
+        );
+    });
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const frame = requestAnimationFrame(() => {
+      let id = location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        /* Preserve literal IDs. */
+      }
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.hash, location.pathname]);
+
+  function closeMore(navigating = false) {
+    setMoreOpen(false);
+    requestAnimationFrame(() =>
+      navigating
+        ? document
+            .getElementById("workspace-main")
+            ?.focus({ preventScroll: true })
+        : moreButton.current?.focus(),
+    );
+  }
+
+  function navigation(mobile = false) {
+    return (
+      <nav
+        className={mobile ? "workspace-bottom-nav" : "workspace-nav"}
+        aria-label={mobile ? "Mobile workspace" : "Workspace"}
+      >
+        {groups.map((group) => (
+          <div className="workspace-nav-group" key={group.label}>
+            <span className="workspace-nav-label">{group.label}</span>
+            {group.items.map((item) => (
+              <Link
+                key={item.href}
+                to={item.href}
+                aria-label={item.label}
+                title={item.label}
+                aria-current={
+                  navigationItemActive(item, location.pathname)
+                    ? "page"
+                    : undefined
+                }
+                className={`workspace-nav-link${navigationItemActive(item, location.pathname) ? " active" : ""}`}
+              >
+                <item.icon size={18} strokeWidth={1.8} aria-hidden="true" />
+                <span>
+                  {mobile && item.label === "Dashboard"
+                    ? "Home"
+                    : mobile && item.label === "Documents"
+                      ? "Docs"
+                      : item.label}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+    );
+  }
+
+  function identity() {
+    return (
+      <div className="workspace-identity">
+        <UserRound size={19} aria-hidden="true" />
+        <div>
+          <strong>{preferences.displayName || `${roleName} workspace`}</strong>
+          <span>
+            {canSwitchRole
+              ? "Sample workspace"
+              : `${roleName} · Working identity`}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`workspace-app workspace-role-${role}${collapsed ? " sidebar-collapsed" : ""}`}
+      style={roleStyle}
+    >
+      <a className="skip-link" href="#workspace-main">
+        Skip to workspace content
+      </a>
+      <aside className="workspace-sidebar" aria-label="Application navigation">
+        <div className="workspace-brand">
+          <Logo />
+          <button
+            className="sidebar-collapse"
+            type="button"
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {collapsed ? (
+              <ChevronRight size={18} aria-hidden="true" />
+            ) : (
+              <ChevronLeft size={18} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        {identity()}
+        {navigation()}
+      </aside>
+
+      <div className="workspace-content">
+        <header className="workspace-topbar">
+          {activeItem && activeItem.href !== location.pathname && (
+            <Link
+              className="workspace-back"
+              to={activeItem.href}
+              aria-label={`Back to ${activeItem.label}`}
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </Link>
+          )}
+          <div className="workspace-page-context">
+            <span>{pageTitle}</span>
+            <strong title={project?.title}>
+              {project?.title ?? "No active project"}
+            </strong>
+          </div>
+          <div className="workspace-topbar-actions">
+            <label className="workspace-appearance">
+              <span className="sr-only">Appearance</span>
+              {appearance === "light" ? (
+                <Sun size={16} aria-hidden="true" />
+              ) : appearance === "dark" ? (
+                <Moon size={16} aria-hidden="true" />
+              ) : (
+                <Monitor size={16} aria-hidden="true" />
+              )}
+              <select
+                aria-label="Appearance"
+                value={appearance}
+                onChange={(event) =>
+                  setAppearance(
+                    event.target.value as "light" | "dark" | "system",
+                  )
+                }
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="system">System</option>
+              </select>
+            </label>
+            {mode && (
+              <span className="workspace-sample-label">
+                {mode.kind === "demo" ? "Demo" : "Preview"}
+              </span>
+            )}
+            <button
+              ref={moreButton}
+              className="workspace-profile"
+              data-mode-label={
+                mode?.kind === "demo" ? "Demo" : mode ? "Preview" : undefined
+              }
+              type="button"
+              aria-label="Profile and workspace controls"
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              aria-controls="workspace-profile-menu"
+              onClick={() => setMoreOpen(true)}
+            >
+              <UserRound size={19} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+        {identityStatus === "loading" && (
+          <p className="workspace-feedback" role="status">
+            Checking workspace identity…
+          </p>
+        )}
+        {identityStatus === "error" && (
+          <p className="workspace-feedback" role="alert">
+            Your account identity could not be verified. Role controls are
+            unavailable. Reload to retry.
+          </p>
+        )}
+        <main id="workspace-main" className="workspace-main" tabIndex={-1}>
+          {identityStatus === "ready" && (
+            <>
+              {sections.length > 1 && location.pathname !== "/workspace" && (
+                <nav
+                  className="workspace-sections"
+                  aria-label={`${activeItem?.label} sections`}
+                >
+                  {sections.map((item) => (
+                    <NavLink key={item.href} to={item.href} end>
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </nav>
+              )}
+              {role === "general" ? (
+                <IndividualWorkspace>
+                  <Outlet />
+                </IndividualWorkspace>
+              ) : role === "developer" ? (
+                <DeveloperWorkspace>
+                  <Outlet />
+                </DeveloperWorkspace>
+              ) : role === "client" &&
+                location.pathname !== "/workspace/settings" ? (
+                <ClientWorkspace />
+              ) : role === "freelancer" &&
+                location.pathname === "/workspace/projects" ? (
+                <FreelancerOverview projects />
+              ) : needsAnalysis ? (
+                <section className="freelancer-empty">
+                  <h1>
+                    {isSample
+                      ? "This request is waiting for review"
+                      : "Start with your own request"}
+                  </h1>
+                  <p>
+                    {isSample
+                      ? "Custom demo requests do not receive bundled sample findings. Reset the demo to explore the prepared scope."
+                      : "Analyze a client message to create this project's findings and editable documents. No sample results have been loaded."}
+                  </p>
+                  <Link
+                    className="workspace-secondary-action"
+                    to={isSample ? "/workspace" : "/workspace/analyze"}
+                  >
+                    {isSample ? "View incoming request" : "Analyze a request"}
+                  </Link>
+                </section>
+              ) : (
+                <Outlet />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {navigation(true)}
+      <dialog
+        ref={moreDialog}
+        id="workspace-profile-menu"
+        className="workspace-account-dialog"
+        aria-label="Profile and workspace controls"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeMore();
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeMore();
+        }}
+        onClose={() => setMoreOpen(false)}
+      >
+        <div className="workspace-drawer-sheet">
+          <div className="workspace-drawer-heading">
+            <Logo />
+            <button
+              type="button"
+              aria-label="Close profile menu"
+              onClick={() => closeMore()}
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          {identity()}
+          <nav
+            className="workspace-account-links"
+            aria-label="Account and support"
+          >
+            <Link to="/workspace/settings" onClick={() => closeMore(true)}>
+              Profile & Settings
+            </Link>
+            <Link to="/help" onClick={() => closeMore(true)}>
+              Help
+            </Link>
+            <Link to="/" onClick={() => closeMore(true)}>
+              Return to website
+            </Link>
+          </nav>
+          {canSwitchRole && (
+            <label className="workspace-role-switcher">
+              <span>
+                {mode?.kind === "demo" ? "Switch Role" : "Preview role"}
+              </span>
+              <select
+                aria-label="Change working identity"
+                value={role}
+                onChange={(event) => {
+                  const next = event.target.value as
+                    "freelancer" | "developer" | "client" | "general";
+                  if (mode) {
+                    setMode({ ...mode, role: next });
+                    if ((role === "general") !== (next === "general"))
+                      navigate("/workspace");
+                  } else setRole(next);
+                }}
+              >
+                <option value="freelancer">Freelancer</option>
+                <option value="developer">Developer</option>
+                <option value="client">Client</option>
+                <option value="general">Individual</option>
+              </select>
+            </label>
+          )}
+          {loggedIn && (
+            <button
+              type="button"
+              className="workspace-logout"
+              onClick={() => void handleLogout()}
+            >
+              Log Out
+            </button>
+          )}
+          {banner}
+        </div>
+      </dialog>
+    </div>
+  );
+}
