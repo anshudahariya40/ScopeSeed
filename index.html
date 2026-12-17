@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#071B29" />
+    <meta name="theme-color" content="#F7FAFC" />
     <meta name="application-name" content="ScopeSeed" />
     <meta name="apple-mobile-web-app-title" content="ScopeSeed" />
     <meta
@@ -18,11 +18,11 @@
     <title>ScopeSeed — Clarity Before Creation</title>
     <script>
       (() => {
-        let t = "dark";
+        let t = "system";
         try {
           t = sessionStorage.getItem("briefready-appearance") || t;
         } catch {}
-        if (!["light", "dark", "system"].includes(t)) t = "dark";
+        if (!["light", "dark", "system"].includes(t)) t = "system";
         document.documentElement.dataset.theme =
           t === "system"
             ? matchMedia("(prefers-color-scheme: dark)").matches

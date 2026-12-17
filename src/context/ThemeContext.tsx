@@ -18,7 +18,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       /* Storage is optional. */
     }
-    return "dark";
+    return "system";
   });
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
