@@ -228,7 +228,7 @@ export function Deliverables() {
       "OUT OF SCOPE",
       ...exclusions.map((finding) => `- ${finding.title.replace(" exclusion", "")}`),
       "",
-      "Review reminder: Review this checklist before sharing. Checking an item does not indicate client approval.",
+      role === "general" ? "Review reminder: Checklist marks are personal review notes, not proof that work is complete." : "Review reminder: Review this checklist before sharing. Checking an item does not indicate client approval.",
     ];
     return lines.join("\n");
   }
@@ -244,7 +244,7 @@ export function Deliverables() {
       <header className="deliverables-heading">
         <div>
           <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
-          <h1>Clear expectations. Actionable deliverables.</h1>
+          <h1>{role === "general" ? "My checklist" : "Clear expectations. Actionable deliverables."}</h1>
           <p>Organize what needs to be delivered and what still needs clarification.</p>
           <p className="role-page-guidance">{config.pageGuidance.deliverables}</p>
         </div>
@@ -363,6 +363,7 @@ export function Deliverables() {
                   </span>
                 </div>
                 {item.description ? <p>{item.description}</p> : null}
+                {role === "developer" && <section className="developer-criteria"><h4>Acceptance criteria</h4>{item.acceptanceCriteria?.length ? <ul>{item.acceptanceCriteria.map((criterion, index) => <li key={index}><strong>{criterion.status}</strong>: {criterion.check}{criterion.question_ids.length > 0 && <p>Open clarification links: {criterion.question_ids.join(", ")}</p>}<p>Source findings: {criterion.finding_ids.length ? criterion.finding_ids.map(id => <Link key={id} to={`/workspace/requirements?finding=${encodeURIComponent(id)}`}>{id} </Link>) : "Not supplied"}</p></li>)}</ul> : <p>No structured acceptance criteria were supplied. Confirm completion expectations before implementation.</p>}<p>Checklist marks are local review notes, not proof of completion or client approval.</p><Link to="/workspace/requirements">Inspect linked requirements</Link></section>}
                 {item.conflictWithExclusion ? (
                   <p className="deliverable-conflict">
                     <AlertCircle size={15} aria-hidden="true" />
@@ -440,7 +441,7 @@ export function Deliverables() {
               <span>{finding.status === "missing" ? "Missing" : "Unclear"}</span>
               <h3>{finding.title}</h3>
               {finding.question ? <p>{finding.question}</p> : null}
-              <Link to="/workspace/questions">Discuss in Client Questions</Link>
+              <Link to="/workspace/questions">{role === "general" ? "Open Clarifications" : "Discuss in Client Questions"}</Link>
             </article>
           ))}
         </div>
@@ -464,8 +465,8 @@ export function Deliverables() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Brief
         </Link>
-        <Link className="workspace-new-button" to={role === "freelancer" ? "/workspace/review" : "/workspace/questions"}>
-          {role === "freelancer" ? "Continue to Review and Copy" : "Continue to Client Questions"}
+        <Link className="workspace-new-button" to={role === "freelancer" || role === "general" ? "/workspace/review" : "/workspace/questions"}>
+          {role === "general" ? "Continue to Review & Copy" : role === "freelancer" ? "Continue to Review and Copy" : "Continue to Client Questions"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>

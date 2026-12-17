@@ -53,6 +53,7 @@ export type DeliverableOrigin =
   | "user-edited";
 
 export interface DeliverableItem {
+  acceptanceCriteria?: import("../utils/promptReport").AcceptanceCriterion[];
   id: string;
   title: string;
   description: string;
@@ -83,6 +84,7 @@ export type QuestionResolution =
   | "resolved";
 
 export interface ClientQuestion {
+  options?: string[];
   id: string;
   wording: string;
   originalWording: string;

@@ -40,6 +40,8 @@ export function App() {
         <Route path="questions" element={<ClientQuestions />} />
         <Route path="review" element={<ReviewAndCopy />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="projects" element={<WorkspaceUnavailable title="Projects unavailable" feature="Project assignments" />} />
+        <Route path="dependencies" element={<WorkspaceUnavailable title="Dependencies unavailable" feature="Technical inputs" />} />
         <Route path="changes" element={<ChangeRequests />} />
         <Route path="*" element={<WorkspaceUnavailable title="Page unavailable" feature="This workspace destination" />} />
       </Route>

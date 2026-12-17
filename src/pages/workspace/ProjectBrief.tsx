@@ -102,7 +102,7 @@ function makeDemoDraft(request: string): BriefDraft | null {
 }
 
 export function ProjectBrief() {
-  const { config, can } = useWorkingIdentity();
+  const { role, config, can } = useWorkingIdentity();
   const canEditBrief = can("editProfessionalBrief");
   const {
     analysisResult,
@@ -297,7 +297,7 @@ export function ProjectBrief() {
       <header className="brief-heading">
         <div>
           <span className="workspace-eyebrow">{analysisResult?.id === "analysis" ? "AI analysis" : "Predefined demonstration"}</span>
-          <h1>Turn understanding into action.</h1>
+          <h1>{role === "general" ? "My brief" : "Turn understanding into action."}</h1>
           <p>Refine your project brief using reviewed requirements.</p>
           <p className="role-page-guidance">{config.pageGuidance.brief}</p>
         </div>
@@ -507,7 +507,7 @@ export function ProjectBrief() {
             ))}
           </div>
           <Link to="/workspace/questions">
-            Continue to Client Questions
+            {role === "general" ? "Return to Clarifications" : "Continue to Client Questions"}
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </aside>
@@ -519,7 +519,7 @@ export function ProjectBrief() {
           Back to Requirements
         </Link>
         <Link className="workspace-new-button" to="/workspace/deliverables">
-          Continue to Deliverables
+          {role === "general" ? "Continue to Checklist" : "Continue to Deliverables"}
           <ArrowRight size={17} aria-hidden="true" />
         </Link>
       </footer>

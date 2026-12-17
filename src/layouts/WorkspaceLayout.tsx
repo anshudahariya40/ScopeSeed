@@ -16,6 +16,9 @@ import {
   X,
 } from "lucide-react";
 import { Logo } from "../components/shared";
+import { IndividualWorkspace } from "../components/IndividualWorkspace";
+import { DeveloperWorkspace } from "../components/DeveloperWorkspace";
+import { ClientWorkspace } from "../components/ClientWorkspace";
 import { useTheme } from "../context/ThemeContext";
 import { useProject } from "../context/ProjectContext";
 import { navigationForRole } from "../config/workspaceNavigation";
@@ -57,7 +60,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
     ["Brief", "brief"], ["Deliverables", "deliverables"], ["Review and Copy", "review"],
   ];
   const isFreelancerWork = role === "freelancer" && freelancerSteps.some(([, path]) => location.pathname === `/workspace/${path}`);
-  const needsAnalysis = role === "freelancer" && !isSample && !analysisResult &&
+  const needsAnalysis = role === "freelancer" && !analysisResult &&
     ["requirements", "questions", "brief", "deliverables", "review", "changes"].some(path => location.pathname === `/workspace/${path}`);
   useEffect(() => {
     void refreshIdentity();
@@ -209,7 +212,7 @@ export function WorkspaceLayout({ banner }: { banner?: ReactNode }) {
         <main id="workspace-main" className="workspace-main" tabIndex={-1}>
           {identityStatus === "ready" && <>
             {isFreelancerWork && <nav className="freelancer-workflow" aria-label="Freelancer project workflow">{freelancerSteps.map(([label, path]) => <NavLink key={path} to={`/workspace/${path}`}>{label}</NavLink>)}</nav>}
-            {needsAnalysis ? <section className="freelancer-empty"><h1>Start with your own request</h1><p>Analyze a client message to create this project's findings and editable documents. No sample results have been loaded.</p><Link className="workspace-secondary-action" to="/workspace/analyze">Analyze a request</Link></section> : <Outlet />}
+            {role === "general" ? <IndividualWorkspace><Outlet /></IndividualWorkspace> : role === "developer" ? <DeveloperWorkspace><Outlet /></DeveloperWorkspace> : role === "client" && location.pathname !== "/workspace/settings" ? <ClientWorkspace /> : needsAnalysis ? <section className="freelancer-empty"><h1>{isSample ? "This request is waiting for review" : "Start with your own request"}</h1><p>{isSample ? "Custom demo requests do not receive bundled sample findings. Reset the demo to explore the prepared scope." : "Analyze a client message to create this project's findings and editable documents. No sample results have been loaded."}</p><Link className="workspace-secondary-action" to={isSample ? "/workspace" : "/workspace/analyze"}>{isSample ? "View incoming request" : "Analyze a request"}</Link></section> : <Outlet />}
           </>}
         </main>
       </div>

@@ -42,13 +42,13 @@ export function workspaceAnalysis(analysis: PromptAnalysis, answers: Clarificati
     basedOnRequest: analysis.original_request, sections, userModified: false };
   const deliverables: DeliverableItem[] = analysis.deliverables.filter(item => visible(item.finding_ids) && !item.finding_ids.some(id => exclusionIds.has(id))).map((item, index) => {
     const description = [item.detail, `Status: ${item.status}`, ...item.acceptance_criteria.map(c => `${c.status}: ${c.check}`)].join("\n");
-    return { id: `analysis-deliverable-${index}`, title: item.title, originalTitle: item.title,
+    return { id: `analysis-deliverable-${index}`, acceptanceCriteria: item.acceptance_criteria, title: item.title, originalTitle: item.title,
       description, originalDescription: description, origin: item.status === "Confirmed" ? "source-confirmed" : "to-be-confirmed",
       originalOrigin: item.status === "Confirmed" ? "source-confirmed" : "to-be-confirmed",
       checked: false, active: true, findingId: item.finding_ids.find(id => !excluded.has(id)) };
   });
   const questions: ClientQuestion[] = analysis.questions.filter(q => visible(q.finding_ids)).map(q => ({
-    id: q.id, wording: q.question, originalWording: q.question, priority: q.priority,
+    id: q.id, options: q.options, wording: q.question, originalWording: q.question, priority: q.priority,
     category: q.required ? "Required clarification" : "Optional clarification",
     explanation: [q.condition, q.options.join(" / ")].filter(Boolean).join("\n"), origin: "generated",
     findingId: q.finding_ids.find(id => !excluded.has(id)), response: "", resolution: "open", active: true,

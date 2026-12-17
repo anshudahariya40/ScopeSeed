@@ -41,7 +41,7 @@ const guidanceByRole: Partial<Record<WorkingIdentity, string>> = {
     "Include deliverables, responsibilities and approval expectations.",
   client:
     "Describe what you want to build and what you expect from the project.",
-  general: "Paste the original client message or project description.",
+  general: "Describe your idea or paste your original notes.",
 };
 
 export function RequestAnalyzer() {
@@ -54,7 +54,9 @@ export function RequestAnalyzer() {
   const { draftRequest, setDraftRequest, project, clarificationAnswers, analysisResult, clientQuestions, requestDetails, setRequestDetails, importAnalysis, updateBriefProjectTitle, setProject } = useProject();
   const { preferences } = useWorkspacePreferences();
   const freelancer = preferences.role === "freelancer";
-  const sampleLocked = freelancer && Boolean(mode);
+  const individual = preferences.role === "general";
+  const enhanced = freelancer || individual;
+  const sampleLocked = enhanced && Boolean(mode);
   const [reference, setReference] = useState("");
   const [validation, setValidation] = useState("");
   const [status, setStatus] = useState("");
@@ -96,16 +98,16 @@ export function RequestAnalyzer() {
     const file = input.files?.[0];
     if (!file) return;
 
-    const docx = freelancer && file.name.toLowerCase().endsWith(".docx");
+    const docx = enhanced && file.name.toLowerCase().endsWith(".docx");
     if (!docx && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      setValidation(freelancer ? "Choose a PDF or DOCX file." : "Choose a PDF file.");
+      setValidation(enhanced ? "Choose a PDF or DOCX file." : "Choose a PDF file.");
       input.value = "";
       return;
     }
 
     setValidation("");
     setStatus("");
-    if (freelancer && file.size > 10 * 1024 * 1024) { setValidation("Choose a document under 10 MB."); input.value = ""; return; }
+    if (enhanced && file.size > 10 * 1024 * 1024) { setValidation("Choose a document under 10 MB."); input.value = ""; return; }
     setIsReadingFile(true);
     try {
       const text = docx ? (await extractDocxText(file)).text : await extractPdfText(file);
@@ -114,7 +116,7 @@ export function RequestAnalyzer() {
           "No selectable text was found. Scanned or image-only PDFs are not supported.",
         );
       }
-      if (freelancer && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the current request with this document? Existing analyzed outputs remain until you analyze again.")) return;
+      if (enhanced && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the current request with this document? Existing analyzed outputs remain until you analyze again.")) return;
       setDraftRequest(text);
       setSourceFileName(file.name);
       setClipboardStatus(`Text extracted from ${file.name}.`);
@@ -133,7 +135,7 @@ export function RequestAnalyzer() {
     try {
       if (!navigator.clipboard?.readText) throw new Error("Unsupported");
       const text = await navigator.clipboard.readText();
-      if (freelancer && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the request text with clipboard contents?")) return;
+      if (enhanced && draftRequest.trim() && text !== draftRequest && !window.confirm("Replace the request text with clipboard contents?")) return;
       updateRequest(text);
       setClipboardStatus("Request pasted from your clipboard.");
     } catch {
@@ -172,7 +174,7 @@ export function RequestAnalyzer() {
 
   function clearRequest() {
     if (!draftRequest && !project) return;
-    if (freelancer && !window.confirm("Clear the request text? Existing analyzed outputs remain available.")) return;
+    if (enhanced && !window.confirm("Clear the request text? Existing analyzed outputs remain available.")) return;
     setDraftRequest("");
     setSourceFileName(null);
     setValidation("");
@@ -181,7 +183,7 @@ export function RequestAnalyzer() {
   }
 
   async function runAnalysis() {
-    if (freelancer && reference.trim()) { setValidation("Add the reference URL or clear it before continuing."); return; }
+    if (enhanced && reference.trim()) { setValidation("Add the reference URL or clear it before continuing."); return; }
     if (mode) {
       if (freelancer && requestDetails.title.trim()) {
         updateBriefProjectTitle(requestDetails.title.trim());
@@ -192,24 +194,25 @@ export function RequestAnalyzer() {
     if (analysisPending.current || isReadingFile) return;
     analysisTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!draftRequest.trim()) {
-      setValidation("Enter a client request before continuing.");
+      setValidation(individual ? "Enter your idea or requirements before continuing." : "Enter a client request before continuing.");
       setStatus("");
       return;
     }
     setValidation("");
     setStatus("");
     if (freelancer && requestDetails.clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestDetails.clientEmail)) { setValidation("Enter a valid client email or leave it blank."); return; }
-    if (freelancer && project && !window.confirm("Analyze again? On success, the new analysis replaces workspace edits and resets human review. Cancel to keep the current work.")) return;
+    if (enhanced && project && !window.confirm("Analyze again? On success, the new analysis replaces workspace edits and resets human review. Cancel to keep the current work.")) return;
     analysisPending.current = true;
     setIsSubmitting(true);
     try {
-      const answers = analysisResult?.request === draftRequest ? (freelancer ? workspaceAnswers(clarificationAnswers, clientQuestions) : clarificationAnswers) : [];
+      const answers = analysisResult?.request === draftRequest ? (enhanced ? workspaceAnswers(clarificationAnswers, clientQuestions) : clarificationAnswers) : [];
       const analysis = await analyzeGuestRequest(draftRequest, answers);
       if (freelancer) { importAnalysis(analysis, answers, [], requestDetails); navigate(routes.workspace.requirements); return; }
+      if (individual) importAnalysis(analysis, answers, [], requestDetails);
       navigate(routes.report.href, {
         state: {
           requestText: draftRequest,
-          references: [],
+          references: individual ? requestDetails.references : [],
           sourceFileName,
           clarificationAnswers: answers,
           analysis,
@@ -252,8 +255,8 @@ export function RequestAnalyzer() {
 
       <div className="analyzer-heading">
         <span className="workspace-eyebrow">Request Analyzer</span>
-        <h1>Understand before you build.</h1>
-        <p>Turn your client's words into clear project requirements.</p>
+        <h1>{individual ? "What would you like to clarify?" : "Understand before you build."}</h1>
+        <p>{individual ? "Turn your ideas and notes into clear requirements. Start with what you know." : "Turn your client's words into clear project requirements."}</p>
         <p className="role-page-guidance">{config.pageGuidance.analyze}</p>
       </div>
 
@@ -271,7 +274,7 @@ export function RequestAnalyzer() {
             <label>Client email<input type="email" maxLength={254} value={requestDetails.clientEmail} onChange={e => setRequestDetails({ ...requestDetails, clientEmail: e.target.value })} /></label>
           </fieldset>}
           <div className="composer-label-row">
-            <label htmlFor="original-request">Original client request</label>
+            <label htmlFor="original-request">{individual ? "Your idea or requirements" : "Original client request"}</label>
             {requestChangedFromProject ? (
               <span className="edited-project-note">
                 <AlertCircle size={15} aria-hidden="true" />
@@ -288,7 +291,7 @@ export function RequestAnalyzer() {
             name="originalRequest"
             value={draftRequest}
             rows={10}
-            placeholder="Paste your client's original message, email or project description here..."
+            placeholder={individual ? "Describe your idea, or paste your notes here…" : "Paste your client's original message, email or project description here..."}
             aria-invalid={validation ? "true" : "false"}
             aria-describedby={`request-help request-counts${
               validation ? " request-error" : ""
@@ -314,17 +317,17 @@ export function RequestAnalyzer() {
                 id="request-pdf-upload"
                 className="analyzer-file-input"
                 type="file"
-                accept={freelancer ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".pdf,application/pdf"}
+                accept={enhanced ? ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".pdf,application/pdf"}
                 onChange={handlePdfChange}
                 disabled={isReadingFile || isSubmitting || sampleLocked}
-                aria-label={freelancer ? "Upload a PDF or DOCX" : "Upload a PDF"}
+                aria-label={enhanced ? "Upload a PDF or DOCX" : "Upload a PDF"}
               />
               <label
                 className="composer-upload-button"
                 htmlFor="request-pdf-upload"
               >
                 <Upload size={16} aria-hidden="true" />
-                {freelancer ? "Upload PDF or DOCX" : "Upload PDF"}
+                {enhanced ? "Upload PDF or DOCX" : "Upload PDF"}
               </label>
               <button
                 type="button"
@@ -360,7 +363,7 @@ export function RequestAnalyzer() {
             </div>
           </div>
 
-          {freelancer && <section className="freelancer-references" aria-label="Project references"><div><label>Reference URL<input type="url" value={reference} disabled={isSubmitting} placeholder="https://example.com" onChange={e => setReference(e.target.value)} /></label>
+          {enhanced && <section className="freelancer-references" aria-label="Project references"><div><label>Reference URL<input type="url" value={reference} disabled={isSubmitting} placeholder="https://example.com" onChange={e => setReference(e.target.value)} /></label>
             <button type="button" className="workspace-secondary-action" disabled={!reference.trim() || isSubmitting} onClick={() => {
               try { const url = new URL(reference.trim()); if (!["http:", "https:"].includes(url.protocol)) throw new Error();
                 setRequestDetails({ ...requestDetails, references: [...new Set([...requestDetails.references, url.href])] }); setReference(""); setValidation("");
@@ -448,7 +451,7 @@ export function RequestAnalyzer() {
           ) : null}
           {isSubmitting ? (
             <p className="clipboard-status" role="status">
-              Detailed Analysis is being done, Your Patience is impressive!
+              {individual ? "Analyzing your request. Your text stays here if anything goes wrong." : "Detailed Analysis is being done, Your Patience is impressive!"}
             </p>
           ) : null}
         </form>
@@ -466,7 +469,7 @@ export function RequestAnalyzer() {
               </span>
               <p>
                 <strong>Confirmed</strong>
-                What your client explicitly requested.
+                {individual ? "What you explicitly requested." : "What your client explicitly requested."}
               </p>
             </div>
             <div>
@@ -512,8 +515,7 @@ export function RequestAnalyzer() {
           </p>
           {project ? (
             <p>
-              Analyzing this request creates a report and leaves the existing
-              workspace outputs unchanged.
+              {individual ? "A successful new analysis replaces your current workspace outputs after confirmation." : "Analyzing this request creates a report and leaves the existing workspace outputs unchanged."}
             </p>
           ) : null}
           <div className="replace-request-actions">

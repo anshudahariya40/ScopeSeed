@@ -1,3 +1,4 @@
+import { formatDeveloperInputs } from "../../utils/developerWorkspace";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -17,7 +18,7 @@ type Preview = "brief" | "deliverables" | "questions";
 export function ReviewAndCopy() {
   const { role, config, can } = useWorkingIdentity();
   const {
-    analysisResult,
+    analysisResult, sourceAnalysis,
     draftRequest,
     briefDraft,
     deliverables,
@@ -124,7 +125,7 @@ export function ReviewAndCopy() {
   }> = [
     {
       id: "requirements",
-      label: "I reviewed the original client requirements.",
+      label: role === "general" ? "I reviewed my original requirements." : "I reviewed the original client requirements.",
     },
     { id: "brief", label: "I checked the project brief." },
     {
@@ -187,7 +188,7 @@ export function ReviewAndCopy() {
         (finding) => `- ${finding.title.replace(" exclusion", "")}`,
       ),
       "",
-      "Review reminder: Checking an item does not indicate client approval.",
+      role === "general" ? "Checklist marks record personal review, not completed implementation." : "Review reminder: Checking an item does not indicate client approval.",
     ].join("\n");
   }
 
@@ -198,7 +199,7 @@ export function ReviewAndCopy() {
         )
       : activeQuestions;
     return [
-      "CLIENT CLARIFICATION QUESTIONS",
+      role === "general" ? "MY CLARIFICATIONS" : "CLIENT CLARIFICATION QUESTIONS",
       "",
       ...questions.map(
         (question, index) =>
@@ -212,18 +213,26 @@ export function ReviewAndCopy() {
   }
 
   function formatPackage() {
+    if (role === "general") return ["MY REQUIREMENTS — DRAFT", "ORIGINAL REQUEST", example.request,
+      "REFERENCES — not fetched", ...requestDetails.references,
+      "REQUIREMENTS & EXCLUSIONS", ...example.findings.map(f => `${f.status.toUpperCase()}${f.exclusion ? " — EXCLUDED" : ""}: ${f.title}\n${f.explanation}\n${f.quote ? `Evidence: ${f.quote}` : "No quoted evidence"}`),
+      "MY BRIEF", formatBrief(), "MY CHECKLIST", ...activeDeliverables.map(d => `[${d.checked ? "x" : " "}] ${d.title}\n${d.description}\nOrigin: ${d.origin}`),
+      "MY CLARIFICATIONS", ...activeQuestions.map(q => `${q.wording}\n${q.response || "No answer recorded"}\nStatus: ${q.resolution}`),
+      "Unresolved and conditional requirements remain open. Checklist marks are personal review notes."
+    ].join("\n\n");
     return [
-      ...(role === "freelancer" ? [
+      ...((role === "freelancer" || role === "developer") ? [
         "PROJECT DETAILS — supplied by you",
         requestDetails.title ? `Project: ${requestDetails.title}` : "",
         requestDetails.clientName ? `Client: ${requestDetails.clientName}` : "",
         requestDetails.clientEmail ? `Client email: ${requestDetails.clientEmail}` : "",
         "REFERENCES (not fetched)", ...requestDetails.references,
         "ORIGINAL REQUEST", example.request,
-        "SOURCE FINDINGS", ...example.findings.map(f => `${f.status.toUpperCase()}${f.exclusion ? " — EXCLUDED" : ""}: ${f.title}\n${f.explanation}\n${f.quote ? `Evidence: ${f.quote}` : "No quoted evidence"}${f.evidenceSource ? `\nAnswer source: ${f.evidenceSource}` : ""}`),
+        "SOURCE FINDINGS", ...example.findings.map(f => `${f.status.toUpperCase()}${f.exclusion ? " — EXCLUDED" : ""}: ${f.title}\n${f.explanation}\n${f.evidence?.length ? f.evidence.map(e => `${e.source === "answer" ? `Answer ${e.answer_id}` : "Request"}, occurrence ${e.occurrence}: ${e.quote}`).join("\n") : f.quote ? `Evidence: ${f.quote}` : "No quoted evidence"}${f.evidenceSource ? `\nAnswer source: ${f.evidenceSource}` : ""}`),
         "RECORDED ANSWERS", ...activeQuestions.filter(q => q.response.trim()).map(q => `${q.wording}\n${q.response}\nStatus: ${q.resolution}`),
         "PROPOSED CHANGES — local notes, not client approval", ...changeRequests.map(c => `${c.description}\nReason: ${c.reason}\nTiming: ${c.timing}\nStatus: ${c.status}`), "",
       ] : []),
+      ...(role === "developer" ? [formatDeveloperInputs(sourceAnalysis), "IMPLEMENTATION DELIVERABLES & ACCEPTANCE CRITERIA", ...activeDeliverables.map(d => `${d.title}\n${d.description}\n${d.acceptanceCriteria?.map(c => `${c.status}: ${c.check}`).join("\n") || "No structured criteria supplied."}`), "ACCEPTED CHANGES — recorded decisions, not automatically included", ...changeRequests.filter(c => c.status === "accepted-for-inclusion").map(c => c.description), "UNAPPROVED CHANGES", ...changeRequests.filter(c => c.status !== "accepted-for-inclusion").map(c => `${c.status}: ${c.description}`)] : []),
       "SCOPESEED PROJECT PACKAGE — DRAFT",
       "",
       formatBrief(),
@@ -298,7 +307,7 @@ export function ReviewAndCopy() {
       <header className="review-heading">
         <div>
           <span className="workspace-eyebrow">Final clarity check</span>
-          <h1>Review with confidence. Share with clarity.</h1>
+          <h1>{role === "general" ? "Review & copy your work" : "Review with confidence. Share with clarity."}</h1>
           <p>Your project documentation, together in one focused review.</p>
           <p className="role-page-guidance">{config.pageGuidance.review}</p>
         </div>
@@ -334,7 +343,7 @@ export function ReviewAndCopy() {
             Unresolved decisions remain. You can share this document as a draft,
             but it should not be treated as a fully agreed project specification.
           </p>
-          <Link to="/workspace/questions">Open Client Questions</Link>
+          <Link to="/workspace/questions">{role === "general" ? "Open Clarifications" : "Open Client Questions"}</Link>
         </div>
       ) : null}
 
@@ -363,7 +372,7 @@ export function ReviewAndCopy() {
           {[
             ["brief", "Project Brief"],
             ["deliverables", "Deliverables"],
-            ["questions", "Client Questions"],
+            ["questions", role === "general" ? "Clarifications" : "Client Questions"],
           ].map(([value, label]) => (
             <button
               type="button"
@@ -446,11 +455,11 @@ export function ReviewAndCopy() {
               <div className="preview-heading">
                 <div>
                   <span>Current edited questions</span>
-                  <h2>Client clarification questions</h2>
+                  <h2>{role === "general" ? "My clarifications" : "Client clarification questions"}</h2>
                 </div>
                 {can("createClarificationQuestions") ? <Link to="/workspace/questions">
                   <Pencil size={15} aria-hidden="true" />
-                  Edit Client Questions
+                  {role === "general" ? "Edit Clarifications" : "Edit Client Questions"}
                 </Link> : null}
               </div>
               <ol className="preview-questions">
@@ -477,7 +486,7 @@ export function ReviewAndCopy() {
 
         <aside className="review-panel" aria-labelledby="human-review-title">
           <h2 id="human-review-title">Human review checklist</h2>
-          <p>These acknowledgments do not indicate client approval.</p>
+          <p>{role === "general" ? "These acknowledgments record your review, not completed implementation." : "These acknowledgments do not indicate client approval."}</p>
           <div className="review-progress">
             <span>
               {humanReviewItems.size} of {reviewItems.length} checked
@@ -551,7 +560,7 @@ export function ReviewAndCopy() {
         >
           <Clipboard size={17} aria-hidden="true" />
           {can("copyProfessionalPackage")
-            ? "Copy Complete Project Package"
+            ? role === "general" ? "Copy My Document" : "Copy Complete Project Package"
             : "Copy Client Summary"}
         </button>
       </footer>
